@@ -117,14 +117,8 @@ class MetricsCollector:
             total = self._counters.get(f"delivery_attempts_{channel}", 0)
             success = self._counters.get(f"delivery_success_{channel}", 0)
         else:
-            total = sum(
-                v for k, v in self._counters.items()
-                if k.startswith("delivery_attempts_")
-            )
-            success = sum(
-                v for k, v in self._counters.items()
-                if k.startswith("delivery_success_")
-            )
+            total = sum(v for k, v in self._counters.items() if k.startswith("delivery_attempts_"))
+            success = sum(v for k, v in self._counters.items() if k.startswith("delivery_success_"))
 
         return success / total if total > 0 else 0.0
 
@@ -191,7 +185,9 @@ class MetricsCollector:
             rate = success / attempts if attempts > 0 else 0.0
 
             lines.append("")
-            lines.append(f'# HELP delivery_attempts_total{{channel="{channel}"}} Delivery attempts for {channel}')
+            lines.append(
+                f'# HELP delivery_attempts_total{{channel="{channel}"}} Delivery attempts for {channel}'
+            )
             lines.append(f'delivery_attempts_total{{channel="{channel}"}} {attempts}')
             lines.append(f'delivery_success_total{{channel="{channel}"}} {success}')
             lines.append(f'delivery_failure_total{{channel="{channel}"}} {failure}')
@@ -222,7 +218,9 @@ class MetricsCollector:
         breakers = get_all_circuit_breakers()
         if breakers:
             lines.append("")
-            lines.append("# HELP circuit_breaker_state Circuit breaker state (0=closed, 1=open, 2=half_open)")
+            lines.append(
+                "# HELP circuit_breaker_state Circuit breaker state (0=closed, 1=open, 2=half_open)"
+            )
             lines.append("# TYPE circuit_breaker_state gauge")
             state_map = {"closed": 0, "open": 1, "half_open": 2}
             for name, cb in breakers.items():
@@ -239,9 +237,7 @@ class MetricsCollector:
             Dict with all metrics organized by category.
         """
         breakers = get_all_circuit_breakers()
-        cb_summary = {
-            name: cb.get_metrics() for name, cb in breakers.items()
-        }
+        cb_summary = {name: cb.get_metrics() for name, cb in breakers.items()}
 
         return {
             "alerts": {

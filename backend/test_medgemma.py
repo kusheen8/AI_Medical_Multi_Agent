@@ -1,25 +1,36 @@
 #!/usr/bin/env python3
 """Quick test to verify MedGemma is working properly"""
 
-import requests
-import json
-import time
+import argparse
 import logging
+import time
 from datetime import datetime
+from pathlib import Path
 
-OLLAMA_URL="http://localhost:11434"
-MODEL="medgemma:4b"
-# Configure logging
-LOG_FILE = f"medgemma_test_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(LOG_FILE),
-        logging.StreamHandler()  # Also print to console
-    ]
-)
+import requests
+
+OLLAMA_URL = "http://localhost:11434"
+MODEL = "medgemma:4b"
+
 logger = logging.getLogger(__name__)
+
+
+def _configure_logging(save_log: bool = False) -> Path | None:
+    """Configure console logging and optional file logging under backend/logs/."""
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    log_path: Path | None = None
+    if save_log:
+        logs_dir = Path(__file__).resolve().parent / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        log_path = logs_dir / f"medgemma_test_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
+        handlers.insert(0, logging.FileHandler(log_path))
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=handlers,
+    )
+    return log_path
 
 def test_medgemma():
     """Test medgemma with medical queries"""
@@ -103,8 +114,15 @@ Format as: Symptoms: [...], Duration: [...], Severity: [...]""",
     logger.info("\n" + "=" * 60)
     logger.info("✓ All tests passed! MedGemma is running properly.")
     logger.info("=" * 60)
-    logger.info(f"\nLog file saved to: {LOG_FILE}")
     return True
 
+
 if __name__ == "__main__":
-    test_medgemma()
+    parser = argparse.ArgumentParser(description="Verify local Ollama + MedGemma connectivity.")
+    parser.add_argument("--save-log", action="store_true", help="Save diagnostic output under backend/logs/")
+    args = parser.parse_args()
+    log_path = _configure_logging(save_log=args.save_log)
+    ok = test_medgemma()
+    if log_path is not None:
+        logger.info("Log file saved to: %s", log_path)
+    raise SystemExit(0 if ok else 1)

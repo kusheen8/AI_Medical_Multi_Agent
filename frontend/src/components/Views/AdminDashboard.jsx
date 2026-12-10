@@ -1,6 +1,6 @@
 import React, { useContext, useState, useEffect } from "react";
-import { AppContext } from "../../context/AppContext";
-import { COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { COLORS } from "../../constants/theme";
 import { patientsApi, healthApi, adminApi, alertsApi } from "../../services/apiService";
 
 export default function AdminDashboard() {

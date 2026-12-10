@@ -28,8 +28,8 @@ logger = structlog.get_logger(__name__)
 class CircuitState(str, Enum):
     """Circuit breaker states."""
 
-    CLOSED = "closed"      # Normal operation
-    OPEN = "open"          # Failing — reject calls
+    CLOSED = "closed"  # Normal operation
+    OPEN = "open"  # Failing — reject calls
     HALF_OPEN = "half_open"  # Testing — allow one call
 
 
@@ -40,8 +40,7 @@ class CircuitBreakerOpen(Exception):
         self.name = name
         self.time_remaining = time_remaining
         super().__init__(
-            f"Circuit breaker '{name}' is OPEN. "
-            f"Recovery in {time_remaining:.1f}s."
+            f"Circuit breaker '{name}' is OPEN. " f"Recovery in {time_remaining:.1f}s."
         )
 
 
@@ -107,9 +106,7 @@ class CircuitBreaker:
         current_state = self.state
 
         if current_state == CircuitState.OPEN:
-            remaining = self._recovery_timeout - (
-                time.monotonic() - self._last_failure_time
-            )
+            remaining = self._recovery_timeout - (time.monotonic() - self._last_failure_time)
             raise CircuitBreakerOpen(self.name, max(0.0, remaining))
 
         try:
@@ -140,9 +137,7 @@ class CircuitBreaker:
                 # Reset failure count on success in closed state
                 self._failure_count = 0
 
-    async def _on_failure(
-        self, previous_state: CircuitState, exc: Exception
-    ) -> None:
+    async def _on_failure(self, previous_state: CircuitState, exc: Exception) -> None:
         """Handle a failed call."""
         async with self._lock:
             self._failure_count += 1

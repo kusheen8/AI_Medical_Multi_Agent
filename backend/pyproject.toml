@@ -7,6 +7,7 @@ requires-python = ">=3.10"
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/integration", "tests/security", "tests/privacy", "tests/chaos"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
@@ -32,6 +33,7 @@ module = [
     "motor.*",
     "ollama.*",
     "google.*",
+    "groq.*",
 ]
 ignore_missing_imports = true
 

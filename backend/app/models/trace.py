@@ -45,7 +45,7 @@ class ReasoningTraceCreate(BaseModel):
         ...,
         min_length=1,
         description="Agent that generated this trace.",
-        json_schema_extra={"example": "gemini_coordinator"},
+        json_schema_extra={"example": "groq_coordinator"},
     )
     expires_at: datetime | None = Field(
         default=None,
@@ -77,7 +77,7 @@ class ReasoningTraceResponse(BaseModel):
     allowed_data_classes: list[str] = Field(
         json_schema_extra={"example": ["vitals", "symptoms", "medications"]},
     )
-    origin: str = Field(json_schema_extra={"example": "gemini_coordinator"})
+    origin: str = Field(json_schema_extra={"example": "groq_coordinator"})
     expires_at: datetime | None = None
     created_at: datetime = Field(json_schema_extra={"example": "2026-03-01T13:00:00Z"})
     updated_at: datetime = Field(json_schema_extra={"example": "2026-03-01T13:00:00Z"})

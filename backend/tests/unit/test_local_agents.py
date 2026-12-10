@@ -41,6 +41,7 @@ def mock_ollama_client() -> MagicMock:
 @pytest.fixture
 def mock_record_repo() -> MagicMock:
     from app.db.repositories.medical_record_repository import MedicalRecordRepository
+
     repo = MagicMock(spec=MedicalRecordRepository)
     repo.list_by_patient_id = AsyncMock()
     return repo
@@ -52,7 +53,7 @@ def sample_trace() -> dict:
         "task_type": "symptom_analysis",
         "instructions": "1. Analyze cardiovascular symptoms. 2. Check risk factors.",
         "allowed_data_classes": ["vitals", "symptoms", "medications"],
-        "origin": "gemini_coordinator",
+        "origin": "groq_coordinator",
     }
 
 
@@ -77,14 +78,19 @@ class TestMedicalAnalyzer:
 
     @pytest.mark.asyncio
     async def test_analyze_structured_json_response(
-        self, mock_ollama_client: MagicMock, sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
-        response = json.dumps({
-            "entities": {"chest_pain": "acute", "dyspnea": "moderate"},
-            "risk_level": "high",
-            "recommendations": ["ECG", "Troponin test"],
-            "analysis_text": "Patient shows signs of acute cardiac distress.",
-        })
+        response = json.dumps(
+            {
+                "entities": {"chest_pain": "acute", "dyspnea": "moderate"},
+                "risk_level": "high",
+                "recommendations": ["ECG", "Troponin test"],
+                "analysis_text": "Patient shows signs of acute cardiac distress.",
+            }
+        )
         mock_ollama_client.generate.return_value = response
 
         analyzer = MedicalAnalyzer(ollama_client=mock_ollama_client)
@@ -102,7 +108,10 @@ class TestMedicalAnalyzer:
 
     @pytest.mark.asyncio
     async def test_analyze_fallback_on_invalid_json(
-        self, mock_ollama_client: MagicMock, sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
         mock_ollama_client.generate.return_value = (
             "The patient appears to have high risk cardiac symptoms. "
@@ -122,7 +131,10 @@ class TestMedicalAnalyzer:
 
     @pytest.mark.asyncio
     async def test_analyze_json_in_code_block(
-        self, mock_ollama_client: MagicMock, sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
         response = '```json\n{"entities": {}, "risk_level": "low", "recommendations": [], "analysis_text": "Normal."}\n```'
         mock_ollama_client.generate.return_value = response
@@ -139,7 +151,10 @@ class TestMedicalAnalyzer:
 
     @pytest.mark.asyncio
     async def test_analyze_ollama_unavailable(
-        self, mock_ollama_client: MagicMock, sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
         mock_ollama_client.generate.side_effect = OllamaUnavailableError("Connection refused")
 
@@ -184,8 +199,11 @@ class TestHistorySummarizer:
 
     @pytest.mark.asyncio
     async def test_summarize_success(
-        self, mock_ollama_client: MagicMock, mock_record_repo: MagicMock,
-        sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        mock_record_repo: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
         # Setup mock records
         mock_record_repo.list_by_patient_id.return_value = {
@@ -218,11 +236,15 @@ class TestHistorySummarizer:
             "pages": 1,
         }
 
-        response = json.dumps({
-            "key_events": [{"date": "2025-09-01", "event": "Cardiac symptoms", "significance": "high"}],
-            "patterns": ["Escalating risk levels over 6 months"],
-            "clinical_context": "Progressive cardiovascular deterioration.",
-        })
+        response = json.dumps(
+            {
+                "key_events": [
+                    {"date": "2025-09-01", "event": "Cardiac symptoms", "significance": "high"}
+                ],
+                "patterns": ["Escalating risk levels over 6 months"],
+                "clinical_context": "Progressive cardiovascular deterioration.",
+            }
+        )
         mock_ollama_client.generate.return_value = response
 
         summarizer = HistorySummarizer(
@@ -244,11 +266,16 @@ class TestHistorySummarizer:
 
     @pytest.mark.asyncio
     async def test_summarize_insufficient_data(
-        self, mock_ollama_client: MagicMock, mock_record_repo: MagicMock,
-        sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        mock_record_repo: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
         mock_record_repo.list_by_patient_id.return_value = {
-            "items": [{"_id": "rec1", "symptoms": "headache", "created_at": datetime.now(timezone.utc)}],
+            "items": [
+                {"_id": "rec1", "symptoms": "headache", "created_at": datetime.now(timezone.utc)}
+            ],
             "total": 1,
             "page": 1,
             "page_size": 50,
@@ -268,13 +295,24 @@ class TestHistorySummarizer:
 
     @pytest.mark.asyncio
     async def test_summarize_fallback_on_bad_json(
-        self, mock_ollama_client: MagicMock, mock_record_repo: MagicMock,
-        sample_trace: dict, sample_patient: dict,
+        self,
+        mock_ollama_client: MagicMock,
+        mock_record_repo: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
     ) -> None:
         mock_record_repo.list_by_patient_id.return_value = {
             "items": [
-                {"_id": "rec1", "symptoms": "headache", "created_at": datetime(2025, 6, 1, tzinfo=timezone.utc)},
-                {"_id": "rec2", "symptoms": "fatigue", "created_at": datetime(2025, 9, 1, tzinfo=timezone.utc)},
+                {
+                    "_id": "rec1",
+                    "symptoms": "headache",
+                    "created_at": datetime(2025, 6, 1, tzinfo=timezone.utc),
+                },
+                {
+                    "_id": "rec2",
+                    "symptoms": "fatigue",
+                    "created_at": datetime(2025, 9, 1, tzinfo=timezone.utc),
+                },
             ],
             "total": 2,
             "page": 1,

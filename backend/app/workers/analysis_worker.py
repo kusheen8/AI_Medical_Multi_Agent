@@ -3,7 +3,7 @@ Analysis worker — background executor for symptom analysis tasks.
 
 Polls the task queue for ``symptom_analysis`` tasks and executes them
 through the hybrid pipeline:
-1. Generate reasoning trace via cloud coordinator (Gemini, no PHI)
+1. Generate reasoning trace via cloud coordinator (Groq, no PHI)
 2. Execute trace locally against PHI via medical analyzer (MedGemma)
 3. Store results in the medical record
 4. Evaluate risk policies and trigger alerts if warranted
@@ -24,6 +24,7 @@ from app.db.repositories.alert_repository import AlertRepository
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.trace_repository import TraceRepository
+from app.db.repositories.vitals_repository import VitalsRepository
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.local_agents.medical_analyzer import MedicalAnalyzer
 from app.services.metrics import MetricsCollector
@@ -69,6 +70,7 @@ class AnalysisWorker:
         notifier: CaregiverNotifier | None = None,
         alert_repo: AlertRepository | None = None,
         metrics: MetricsCollector | None = None,
+        vitals_repo: VitalsRepository | None = None,
     ) -> None:
         self._worker_id = worker_id
         self._queue = queue
@@ -81,6 +83,7 @@ class AnalysisWorker:
         self._notifier = notifier
         self._alert_repo = alert_repo
         self._metrics = metrics
+        self._vitals_repo = vitals_repo
         self._running = False
         self._current_task: asyncio.Task[None] | None = None
 
@@ -92,15 +95,21 @@ class AnalysisWorker:
         """
         self._running = True
         await logger.ainfo("worker_started", worker_id=self._worker_id)
+        handled_types = {
+            TaskType.SYMPTOM_ANALYSIS.value,
+            TaskType.VITALS_ANALYSIS.value,
+        }
 
         while self._running:
             try:
-                task_doc = await self._queue.dequeue(timeout=1.0)
+                task_doc = await self._queue.dequeue(
+                    timeout=1.0,
+                    task_types=handled_types,
+                )
                 if task_doc is None:
                     continue
 
-                # Only process symptom_analysis tasks
-                if task_doc.get("task_type") != TaskType.SYMPTOM_ANALYSIS.value:
+                if task_doc.get("task_type") not in handled_types:
                     continue
 
                 await self._process_task(task_doc)
@@ -143,12 +152,14 @@ class AnalysisWorker:
         """
         task_id = str(task_doc["_id"])
         patient_id = task_doc["patient_id"]
+        task_type = task_doc.get("task_type", TaskType.SYMPTOM_ANALYSIS.value)
         symptoms = task_doc.get("payload", {}).get("symptoms", "")
 
         await logger.ainfo(
             "task_processing_started",
             worker_id=self._worker_id,
             task_id=task_id,
+            task_type=task_type,
             patient_id=patient_id,
         )
 
@@ -156,45 +167,73 @@ class AnalysisWorker:
             # Step 1: Fetch patient
             patient_doc = await self._patient_repo.get_by_id(patient_id)
 
-            # Step 2: Generate reasoning trace (cloud, no PHI)
-            trace_data = await self._coordinator.generate_reasoning_trace(
-                task_type="symptom_analysis",
-                patient_doc=patient_doc,
-                symptoms=symptoms,
-            )
+            if task_type == TaskType.VITALS_ANALYSIS.value:
+                vitals_history: list[dict[str, Any]] = []
+                if self._vitals_repo is not None:
+                    vitals_page = await self._vitals_repo.list_by_patient_id(
+                        patient_id=patient_id, page=1, page_size=10
+                    )
+                    vitals_history = vitals_page.get("items", [])
 
-            # Step 3: Store reasoning trace
-            trace_data["task_id"] = task_id
-            trace_data["patient_id"] = patient_id
-            trace_doc = await self._trace_repo.create_trace(trace_data)
-            trace_id = str(trace_doc["_id"])
+                trace_data = await self._coordinator.generate_reasoning_trace(
+                    task_type="vitals_analysis",
+                    patient_doc=patient_doc,
+                    history_count=len(vitals_history),
+                )
+                trace_data["task_id"] = task_id
+                trace_data["patient_id"] = patient_id
+                trace_doc = await self._trace_repo.create_trace(trace_data)
+                trace_id = str(trace_doc["_id"])
 
-            # Step 4: Execute local analysis (with PHI)
-            result = await self._analyzer.analyze(
-                trace=trace_data,
-                patient_doc=patient_doc,
-                symptoms=symptoms,
-            )
+                result = await self._analyzer.analyze(
+                    trace=trace_data,
+                    patient_doc=patient_doc,
+                    vitals_history=vitals_history,
+                )
+                alert_context = f"Vitals trend analysis ({len(vitals_history)} readings)"
+            else:
+                # Step 2: Generate reasoning trace (cloud, no PHI)
+                trace_data = await self._coordinator.generate_reasoning_trace(
+                    task_type="symptom_analysis",
+                    patient_doc=patient_doc,
+                    symptoms=symptoms,
+                )
 
-            # Step 5: Update medical record with analysis results
-            # Find the most recent record for this patient with matching symptoms
-            records = await self._record_repo.list_by_patient_id(
-                patient_id=patient_id, page=1, page_size=1
-            )
-            if records.get("items"):
-                record_id = str(records["items"][0]["_id"])
-                await self._record_repo.update(record_id, {
-                    "entities": result.entities,
-                    "analysis_result": result.analysis_text,
-                    "risk_level": result.risk_level,
-                })
+                # Step 3: Store reasoning trace
+                trace_data["task_id"] = task_id
+                trace_data["patient_id"] = patient_id
+                trace_doc = await self._trace_repo.create_trace(trace_data)
+                trace_id = str(trace_doc["_id"])
+
+                # Step 4: Execute local analysis (with PHI)
+                result = await self._analyzer.analyze(
+                    trace=trace_data,
+                    patient_doc=patient_doc,
+                    symptoms=symptoms,
+                )
+
+                # Step 5: Update medical record with analysis results
+                records = await self._record_repo.list_by_patient_id(
+                    patient_id=patient_id, page=1, page_size=1
+                )
+                if records.get("items"):
+                    record_id = str(records["items"][0]["_id"])
+                    await self._record_repo.update(
+                        record_id,
+                        {
+                            "entities": result.entities,
+                            "analysis_result": result.analysis_text,
+                            "risk_level": result.risk_level,
+                        },
+                    )
+                alert_context = symptoms
 
             # Step 5.5: Evaluate risk policies and trigger alerts
             await self._evaluate_and_alert(
                 patient_id=patient_id,
                 patient_doc=patient_doc,
                 risk_level=result.risk_level,
-                symptoms=symptoms,
+                symptoms=alert_context,
                 analysis_result=result.to_dict(),
             )
 
@@ -276,6 +315,7 @@ class AnalysisWorker:
 
                 # Create alert
                 from datetime import datetime, timezone
+
                 now = datetime.now(timezone.utc)
                 alert_doc = {
                     "patient_id": patient_id,
@@ -314,6 +354,7 @@ class AnalysisWorker:
                         if age == "unknown" and patient_doc.get("dob"):
                             # Calculate approximate age from DOB
                             from datetime import date
+
                             try:
                                 dob_str = patient_doc["dob"]
                                 if isinstance(dob_str, str):
@@ -340,9 +381,11 @@ class AnalysisWorker:
                                 {
                                     "channel": receipt.channel,
                                     "status": receipt.status.value,
-                                    "attempted_at": receipt.attempted_at.isoformat()
-                                    if receipt.attempted_at
-                                    else now.isoformat(),
+                                    "attempted_at": (
+                                        receipt.attempted_at.isoformat()
+                                        if receipt.attempted_at
+                                        else now.isoformat()
+                                    ),
                                     "error": receipt.error,
                                     "provider_response_code": getattr(
                                         receipt, "provider_response_code", None

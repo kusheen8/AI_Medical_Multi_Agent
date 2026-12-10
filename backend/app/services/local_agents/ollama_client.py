@@ -12,7 +12,6 @@ Error handling:
 """
 
 import time
-from typing import Any
 
 import httpx
 import structlog
@@ -85,6 +84,7 @@ class OllamaClient:
 
         try:
             import asyncio
+
             response = await asyncio.wait_for(
                 self._client.chat(
                     model=self._model,
@@ -109,7 +109,7 @@ class OllamaClient:
                 latency_ms=round(latency_ms, 2),
             )
 
-            return content
+            return str(content)
 
         except OllamaResponseError:
             raise
@@ -164,9 +164,7 @@ class OllamaClient:
             return False
 
     @staticmethod
-    def _build_messages(
-        prompt: str, system_prompt: str | None
-    ) -> list[dict[str, str]]:
+    def _build_messages(prompt: str, system_prompt: str | None) -> list[dict[str, str]]:
         """Build the messages list for Ollama chat API.
 
         Args:

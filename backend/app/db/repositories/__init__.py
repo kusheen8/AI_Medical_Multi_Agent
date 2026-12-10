@@ -13,7 +13,7 @@ Usage::
 """
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 import structlog
 from bson import ObjectId
@@ -97,7 +97,7 @@ class BaseRepository:
         doc = await self._collection.find_one({"_id": ObjectId(doc_id)})
         if doc is None:
             raise NotFoundError(self._collection_name, doc_id)
-        return doc
+        return cast(dict[str, Any], doc)
 
     # ── List (paginated) ────────────────────────────────────────────────
 
@@ -187,7 +187,7 @@ class BaseRepository:
             id=doc_id,
             fields=list(update_fields.keys()),
         )
-        return result
+        return cast(dict[str, Any], result)
 
     # ── Delete ──────────────────────────────────────────────────────────
 

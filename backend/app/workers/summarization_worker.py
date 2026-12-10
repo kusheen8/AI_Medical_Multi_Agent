@@ -3,7 +3,7 @@ Summarization worker — background executor for history summarization tasks.
 
 Polls the task queue for ``history_summarization`` tasks and executes them
 through the hybrid pipeline:
-1. Generate reasoning trace via cloud coordinator (Gemini, no PHI)
+1. Generate reasoning trace via cloud coordinator (Groq, no PHI)
 2. Execute trace locally via history summarizer (MedGemma)
 3. Store results and reasoning trace
 
@@ -62,7 +62,10 @@ class SummarizationWorker:
 
         while self._running:
             try:
-                task_doc = await self._queue.dequeue(timeout=1.0)
+                task_doc = await self._queue.dequeue(
+                    timeout=1.0,
+                    task_types={TaskType.HISTORY_SUMMARIZATION.value},
+                )
                 if task_doc is None:
                     continue
 

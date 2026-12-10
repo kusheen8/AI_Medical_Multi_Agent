@@ -75,9 +75,7 @@ class PolicyRuleCreate(BaseModel):
     threshold_params: dict[str, Any] = Field(
         default_factory=dict,
         description="Condition-specific parameters.",
-        json_schema_extra={
-            "example": {"min_risk_level": "critical", "consecutive_count": 3}
-        },
+        json_schema_extra={"example": {"min_risk_level": "critical", "consecutive_count": 3}},
     )
     action: PolicyAction = Field(
         ...,

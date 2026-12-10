@@ -1,17 +1,12 @@
-import React, { useContext, useState, useEffect } from "react";
+import React, { useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AppContext } from "../../context/AppContext";
-import { COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { COLORS } from "../../constants/theme";
 
 export default function Login() {
   const { loginUser, T, authLoading, backendOnline } = useContext(AppContext);
   const navigate = useNavigate();
-  const [mounted, setMounted] = useState(false);
   const [activeRole, setActiveRole] = useState(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const handleLogin = async (role) => {
     setActiveRole(role);
@@ -45,7 +40,7 @@ export default function Login() {
         <div style={{ position: "absolute", top: "20%", right: "15%", width: 120, height: 50, background: "rgba(255,255,255,0.05)", borderRadius: 40, transform: "rotate(-30deg)", backdropFilter: "blur(5px)" }} />
         <div style={{ position: "absolute", bottom: "30%", left: "10%", width: 80, height: 80, background: "rgba(255,255,255,0.08)", borderRadius: "50%", backdropFilter: "blur(10px)" }} />
 
-        <div style={{ zIndex: 1, opacity: mounted ? 1 : 0, transform: mounted ? "translateX(0)" : "translateX(-40px)", transition: "all 1s cubic-bezier(0.2, 0.8, 0.2, 1)" }}>
+        <div style={{ zIndex: 1, animation: "loginSlideLeft 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both" }}>
           <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 50, height: 50, background: "#fff", borderRadius: 14, color: COLORS.P, fontSize: 24, fontFamily: "'Playfair Display',serif", marginBottom: 20 }}>
             +
           </div>
@@ -71,7 +66,7 @@ export default function Login() {
         padding: "40px 80px",
         position: "relative"
       }}>
-        <div style={{ maxWidth: 600, width: "100%", margin: "0 auto", opacity: mounted ? 1 : 0, transform: mounted ? "translateX(0)" : "translateX(40px)", transition: "all 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s" }}>
+        <div style={{ maxWidth: 600, width: "100%", margin: "0 auto", animation: "loginSlideRight 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both" }}>
           
           <h2 style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, color: "#1a2e25", marginBottom: 10 }}>Secure Portal Gateway</h2>
           
@@ -93,7 +88,7 @@ export default function Login() {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            {roles.map((r, i) => {
+            {roles.map((r) => {
               const isLoading = authLoading && activeRole === r.id;
               return (
                 <div 
@@ -109,9 +104,7 @@ export default function Login() {
                     gap: 20,
                     cursor: authLoading ? "wait" : "pointer",
                     boxShadow: isLoading ? `0 0 0 3px ${COLORS.P}22` : "0 10px 30px rgba(0, 0, 0, 0.02)",
-                    transition: "all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1)",
-                    transform: mounted ? "translateY(0)" : "translateY(20px)",
-                    transitionDelay: `${(i * 0.15) + 0.4}s`,
+                    transition: "all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)",
                     opacity: authLoading && activeRole !== r.id ? 0.5 : 1,
                   }}
                   onMouseEnter={(e) => {
@@ -186,6 +179,8 @@ export default function Login() {
       
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes loginSlideLeft { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes loginSlideRight { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: translateX(0); } }
         @media (max-width: 900px) {
           body > div > div { flex-direction: column !important; }
           body > div > div > div:first-child { flex: none !important; padding: 40px !important; }

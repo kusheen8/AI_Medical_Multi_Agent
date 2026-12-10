@@ -138,7 +138,6 @@ async def create_alert(
         metrics.record_alert_created(body.severity.value)
 
     # Dispatch notifications (non-blocking)
-    overall_status = "pending"
     receipts: list[DeliveryReceipt] = []
     notifier = get_notifier(request)
     if notifier:
@@ -166,9 +165,8 @@ async def create_alert(
             if "email" in body.channels and not contacts.get("email"):
                 settings = getattr(request.app.state, "settings", None)
                 if settings:
-                    default_email = (
-                        getattr(settings, "DEFAULT_CAREGIVER_EMAIL", "")
-                        or getattr(settings, "GMAIL_USER", "")
+                    default_email = getattr(settings, "DEFAULT_CAREGIVER_EMAIL", "") or getattr(
+                        settings, "GMAIL_USER", ""
                     )
                     if default_email:
                         contacts["email"] = default_email
@@ -180,23 +178,28 @@ async def create_alert(
             )
             # Store delivery receipts
             for receipt in receipts:
-                await alert_repo.add_delivery_receipt(alert_id, {
-                    "channel": receipt.channel,
-                    "status": receipt.status.value,
-                    "attempted_at": receipt.attempted_at.isoformat() if receipt.attempted_at else now.isoformat(),
-                    "error": receipt.error,
-                    "provider_response_code": getattr(receipt, "provider_response_code", None),
-                    "provider_message_id": getattr(receipt, "provider_message_id", None),
-                    "retry_count": 0,
-                })
+                await alert_repo.add_delivery_receipt(
+                    alert_id,
+                    {
+                        "channel": receipt.channel,
+                        "status": receipt.status.value,
+                        "attempted_at": (
+                            receipt.attempted_at.isoformat()
+                            if receipt.attempted_at
+                            else now.isoformat()
+                        ),
+                        "error": receipt.error,
+                        "provider_response_code": getattr(receipt, "provider_response_code", None),
+                        "provider_message_id": getattr(receipt, "provider_message_id", None),
+                        "retry_count": 0,
+                    },
+                )
             # Update overall status based on receipts
             any_sent = any(r.status == AlertStatus.SENT for r in receipts)
             all_failed = all(r.status == AlertStatus.FAILED for r in receipts)
             if any_sent:
-                overall_status = AlertStatus.SENT.value
                 await alert_repo.update(alert_id, {"status": AlertStatus.SENT.value})
             elif all_failed:
-                overall_status = AlertStatus.FAILED.value
                 await alert_repo.update(alert_id, {"status": AlertStatus.FAILED.value})
         except Exception:
             pass  # Alert is created even if dispatch fails; retry will handle it
@@ -276,9 +279,7 @@ async def get_delivery_status(
         )
 
     doc = await alert_repo.get_by_id(alert_id)
-    receipts = [
-        DeliveryReceipt(**r) for r in doc.get("delivery_receipts", [])
-    ]
+    receipts = [DeliveryReceipt(**r) for r in doc.get("delivery_receipts", [])]
     return DeliveryStatusResponse(alert_id=alert_id, delivery_receipts=receipts)
 
 

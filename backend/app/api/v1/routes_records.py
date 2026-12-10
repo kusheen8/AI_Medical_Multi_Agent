@@ -53,7 +53,9 @@ async def create_record(
     doc = record.model_dump()
     # Convert risk_level enum to string value for MongoDB
     if doc.get("risk_level") is not None:
-        doc["risk_level"] = doc["risk_level"].value if hasattr(doc["risk_level"], "value") else doc["risk_level"]
+        doc["risk_level"] = (
+            doc["risk_level"].value if hasattr(doc["risk_level"], "value") else doc["risk_level"]
+        )
 
     created = await record_repo.create(doc)
     return MedicalRecordResponse.from_mongo(created)

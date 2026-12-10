@@ -27,12 +27,10 @@ Bootstraps the application with:
 import asyncio
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
 
 import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import structlog
 
 from app.api.v1.error_handlers import register_error_handlers
 from app.api.v1.routes_admin import router as admin_router
@@ -59,6 +57,7 @@ from app.db.repositories.medical_record_repository import MedicalRecordRepositor
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.policy_repository import PolicyRepository
 from app.db.repositories.trace_repository import TraceRepository
+from app.db.repositories.vitals_repository import VitalsRepository
 from app.services.circuit_breaker import get_circuit_breaker
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.health_service import HealthService
@@ -67,6 +66,7 @@ from app.services.local_agents.history_summarizer import HistorySummarizer
 from app.services.local_agents.ollama_client import OllamaClient
 from app.services.metrics import MetricsCollector
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
+from app.services.notifications.providers.base import NotificationProvider
 from app.services.notifications.providers.email_provider import (
     GmailSmtpEmailProvider,
     SendGridEmailProvider,
@@ -221,6 +221,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     trace_repo = TraceRepository(db_client)
     alert_repo = AlertRepository(db_client)
     policy_repo = PolicyRepository(db_client)
+    vitals_repo = VitalsRepository(db_client)
     app.state.patient_repo = patient_repo
     app.state.alert_repo = alert_repo
 
@@ -266,6 +267,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         from_number=settings.TWILIO_FROM_NUMBER,
         dry_run=dry_run,
     )
+    email_provider: NotificationProvider
     if settings.EMAIL_PROVIDER == "gmail" or settings.GMAIL_USER:
         email_provider = GmailSmtpEmailProvider(
             user=settings.GMAIL_USER,
@@ -322,7 +324,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Analysis workers (with Phase 4 alert hooks)
     for i in range(settings.WORKER_CONCURRENCY):
-        worker = AnalysisWorker(
+        analysis_worker = AnalysisWorker(
             worker_id=f"analysis-{i}",
             queue=task_queue,
             coordinator=coordinator,
@@ -334,9 +336,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             notifier=notifier,
             alert_repo=alert_repo,
             metrics=metrics_collector,
+            vitals_repo=vitals_repo,
         )
-        workers.append(worker)
-        worker_tasks.append(asyncio.create_task(worker.start()))
+        workers.append(analysis_worker)
+        worker_tasks.append(asyncio.create_task(analysis_worker.start()))
 
     # Summarization worker (1 instance)
     summary_worker = SummarizationWorker(
@@ -364,8 +367,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await logger.ainfo("app_shutting_down")
 
     # Stop all workers gracefully
-    for worker in workers:
-        await worker.stop()
+    for active_worker in workers:
+        await active_worker.stop()
 
     # Cancel worker tasks and wait for them to finish
     for task in worker_tasks:
@@ -400,8 +403,14 @@ def create_app() -> FastAPI:
         allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID",
-                       "X-Idempotency-Key", "X-Admin-Key", "Idempotency-Key"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "X-Idempotency-Key",
+            "X-Admin-Key",
+            "Idempotency-Key",
+        ],
     )
     # Security headers (Phase 5)
     app.add_middleware(SecurityHeadersMiddleware, app_env=settings.APP_ENV)

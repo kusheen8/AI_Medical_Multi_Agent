@@ -146,7 +146,11 @@ class MedicalAnalyzer:
             vitals_str = ""
             for v in vitals_history:
                 ts = v.get("created_at", "unknown")
-                vitals_str += f"- {ts}: HR:{v['heart_rate']} BP:{v['blood_pressure_sys']}/{v['blood_pressure_dia']} SpO2:{v['spo2']}% Temp:{v['temperature']}°F\n"
+                vitals_str += (
+                    f"- {ts}: HR:{v['heart_rate']} "
+                    f"BP:{v['blood_pressure_sys']}/{v['blood_pressure_dia']} "
+                    f"SpO2:{v['spo2']}% Temp:{v['temperature']}°F\n"
+                )
 
             user_prompt = _ANALYZER_VITALS_USER_PROMPT.format(
                 instructions=trace.get("instructions", "Analyze the vitals trend."),
@@ -171,7 +175,7 @@ class MedicalAnalyzer:
         await logger.ainfo(
             "medical_analysis_started",
             patient_id=str(patient_doc.get("_id", "unknown")),
-            symptoms_length=len(symptoms),
+            symptoms_length=len(symptoms or ""),
         )
 
         # Invoke MedGemma

@@ -15,7 +15,7 @@ Design:
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 import structlog
@@ -285,9 +285,7 @@ class HistorySummarizer:
         return "\n".join(lines)
 
     @staticmethod
-    def _format_date_range(
-        date_range: dict[str, str] | None, records: list[dict[str, Any]]
-    ) -> str:
+    def _format_date_range(date_range: dict[str, str] | None, records: list[dict[str, Any]]) -> str:
         """Format the date range as a human-readable string."""
         if date_range:
             return f"{date_range.get('start', 'N/A')} to {date_range.get('end', 'N/A')}"

@@ -5,7 +5,7 @@ Extends BaseRepository with active-rule queries and version management
 for the risk policy engine.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from app.db.client import AsyncMongoClient
 from app.db.repositories import BaseRepository
@@ -26,7 +26,7 @@ class PolicyRepository(BaseRepository):
             List of policy rule documents.
         """
         cursor = self._collection.find({"enabled": True}).sort("risk_level", -1)
-        return await cursor.to_list(length=100)
+        return cast(list[dict[str, Any]], await cursor.to_list(length=100))
 
     async def get_by_risk_level(
         self,
@@ -46,11 +46,9 @@ class PolicyRepository(BaseRepository):
         if enabled_only:
             query["enabled"] = True
         cursor = self._collection.find(query)
-        return await cursor.to_list(length=100)
+        return cast(list[dict[str, Any]], await cursor.to_list(length=100))
 
-    async def upsert_rule(
-        self, name: str, rule_data: dict[str, Any]
-    ) -> dict[str, Any]:
+    async def upsert_rule(self, name: str, rule_data: dict[str, Any]) -> dict[str, Any]:
         """Create a new rule or increment version of existing rule.
 
         If a rule with the given name exists, its version is incremented

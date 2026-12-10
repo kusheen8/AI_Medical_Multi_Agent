@@ -28,19 +28,16 @@ def setup_tracing(app: FastAPI) -> None:
         return
 
     # Create resource identifying the service
-    resource = Resource(attributes={
-        SERVICE_NAME: "ai-medical-multi-agent"
-    })
+    resource = Resource(attributes={SERVICE_NAME: "ai-medical-multi-agent"})
 
     # Set up Tracer Provider
     provider = TracerProvider(resource=resource)
-    
-    # Configure OTLP Exporter only when tracing is explicitly enabled.
-    exporter_kwargs = {}
-    if settings.OTEL_EXPORTER_OTLP_ENDPOINT:
-        exporter_kwargs["endpoint"] = settings.OTEL_EXPORTER_OTLP_ENDPOINT
 
-    otlp_exporter = OTLPSpanExporter(**exporter_kwargs)
+    # Configure OTLP Exporter only when tracing is explicitly enabled.
+    if settings.OTEL_EXPORTER_OTLP_ENDPOINT:
+        otlp_exporter = OTLPSpanExporter(endpoint=settings.OTEL_EXPORTER_OTLP_ENDPOINT)
+    else:
+        otlp_exporter = OTLPSpanExporter()
     processor = BatchSpanProcessor(otlp_exporter)
     provider.add_span_processor(processor)
 

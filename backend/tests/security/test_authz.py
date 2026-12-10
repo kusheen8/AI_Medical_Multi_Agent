@@ -107,6 +107,7 @@ class TestTokenCreation:
 
     def test_expired_token_raises(self, test_settings: Settings):
         from jose import JWTError
+
         token = create_access_token(
             user_id="user123",
             role=UserRole.PATIENT,
@@ -124,11 +125,13 @@ class TestTokenValidation:
 
     def test_invalid_token_raises(self, test_settings: Settings):
         from jose import JWTError
+
         with pytest.raises(JWTError):
             decode_token("not.a.valid.token")
 
     def test_tampered_token_raises(self, test_settings: Settings):
         from jose import JWTError
+
         token = create_access_token(user_id="user123", role=UserRole.PATIENT)
         # Tamper with the token
         tampered = token[:-5] + "XXXXX"
@@ -137,6 +140,7 @@ class TestTokenValidation:
 
     def test_wrong_secret_raises(self, test_settings: Settings):
         from jose import JWTError
+
         settings = get_settings()
         payload = {
             "sub": "user123",
@@ -221,16 +225,17 @@ class TestAuthEndpoints:
     def test_register_creates_user(self, test_client: TestClient, test_app: Any):
         collection = test_app.state.db_client.get_collection.return_value
         collection.find_one = AsyncMock(return_value=None)  # No existing user
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
 
-        response = test_client.post("/api/v1/auth/register", json={
-            "email": "new@example.com",
-            "password": "SecurePass1",
-            "full_name": "New User",
-            "role": "patient",
-        })
+        response = test_client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "new@example.com",
+                "password": "SecurePass1",
+                "full_name": "New User",
+                "role": "patient",
+            },
+        )
         assert response.status_code == 201
         data = response.json()
         assert data["email"] == "new@example.com"
@@ -238,49 +243,65 @@ class TestAuthEndpoints:
 
     def test_register_duplicate_email(self, test_client: TestClient, test_app: Any):
         collection = test_app.state.db_client.get_collection.return_value
-        collection.find_one = AsyncMock(return_value={
-            "_id": ObjectId(),
-            "email": "existing@example.com",
-        })
+        collection.find_one = AsyncMock(
+            return_value={
+                "_id": ObjectId(),
+                "email": "existing@example.com",
+            }
+        )
 
-        response = test_client.post("/api/v1/auth/register", json={
-            "email": "existing@example.com",
-            "password": "SecurePass1",
-            "full_name": "Existing User",
-        })
+        response = test_client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "existing@example.com",
+                "password": "SecurePass1",
+                "full_name": "Existing User",
+            },
+        )
         assert response.status_code == 409
 
     def test_register_weak_password(self, test_client: TestClient):
-        response = test_client.post("/api/v1/auth/register", json={
-            "email": "weak@example.com",
-            "password": "weak",  # Too short
-            "full_name": "Weak User",
-        })
+        response = test_client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "weak@example.com",
+                "password": "weak",  # Too short
+                "full_name": "Weak User",
+            },
+        )
         assert response.status_code == 422
 
     def test_register_password_no_uppercase(self, test_client: TestClient):
-        response = test_client.post("/api/v1/auth/register", json={
-            "email": "weak@example.com",
-            "password": "alllowercase1",
-            "full_name": "User",
-        })
+        response = test_client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "weak@example.com",
+                "password": "alllowercase1",
+                "full_name": "User",
+            },
+        )
         assert response.status_code == 422
 
     def test_login_success(self, test_client: TestClient, test_app: Any):
         hashed = hash_password("SecurePass1")
         collection = test_app.state.db_client.get_collection.return_value
-        collection.find_one = AsyncMock(return_value={
-            "_id": ObjectId(),
-            "email": "user@example.com",
-            "hashed_password": hashed,
-            "role": "patient",
-            "is_active": True,
-        })
+        collection.find_one = AsyncMock(
+            return_value={
+                "_id": ObjectId(),
+                "email": "user@example.com",
+                "hashed_password": hashed,
+                "role": "patient",
+                "is_active": True,
+            }
+        )
 
-        response = test_client.post("/api/v1/auth/login", json={
-            "email": "user@example.com",
-            "password": "SecurePass1",
-        })
+        response = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "user@example.com",
+                "password": "SecurePass1",
+            },
+        )
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
@@ -290,45 +311,58 @@ class TestAuthEndpoints:
     def test_login_wrong_password(self, test_client: TestClient, test_app: Any):
         hashed = hash_password("CorrectPassword1")
         collection = test_app.state.db_client.get_collection.return_value
-        collection.find_one = AsyncMock(return_value={
-            "_id": ObjectId(),
-            "email": "user@example.com",
-            "hashed_password": hashed,
-            "role": "patient",
-            "is_active": True,
-        })
+        collection.find_one = AsyncMock(
+            return_value={
+                "_id": ObjectId(),
+                "email": "user@example.com",
+                "hashed_password": hashed,
+                "role": "patient",
+                "is_active": True,
+            }
+        )
 
-        response = test_client.post("/api/v1/auth/login", json={
-            "email": "user@example.com",
-            "password": "WrongPassword1",
-        })
+        response = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "user@example.com",
+                "password": "WrongPassword1",
+            },
+        )
         assert response.status_code == 401
 
     def test_login_nonexistent_user(self, test_client: TestClient, test_app: Any):
         collection = test_app.state.db_client.get_collection.return_value
         collection.find_one = AsyncMock(return_value=None)
 
-        response = test_client.post("/api/v1/auth/login", json={
-            "email": "nouser@example.com",
-            "password": "AnyPassword1",
-        })
+        response = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "nouser@example.com",
+                "password": "AnyPassword1",
+            },
+        )
         assert response.status_code == 401
 
     def test_login_deactivated_user(self, test_client: TestClient, test_app: Any):
         hashed = hash_password("SecurePass1")
         collection = test_app.state.db_client.get_collection.return_value
-        collection.find_one = AsyncMock(return_value={
-            "_id": ObjectId(),
-            "email": "deactivated@example.com",
-            "hashed_password": hashed,
-            "role": "patient",
-            "is_active": False,
-        })
+        collection.find_one = AsyncMock(
+            return_value={
+                "_id": ObjectId(),
+                "email": "deactivated@example.com",
+                "hashed_password": hashed,
+                "role": "patient",
+                "is_active": False,
+            }
+        )
 
-        response = test_client.post("/api/v1/auth/login", json={
-            "email": "deactivated@example.com",
-            "password": "SecurePass1",
-        })
+        response = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "deactivated@example.com",
+                "password": "SecurePass1",
+            },
+        )
         assert response.status_code == 403
 
     def test_auth_me_requires_token(self, test_client: TestClient, test_app: Any):

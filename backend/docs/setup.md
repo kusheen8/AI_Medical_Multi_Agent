@@ -1,24 +1,17 @@
-# Development Setup Guide
+# Backend Development Setup Guide
 
 ## Prerequisites
 
-- **Python 3.10+** — [Download](https://www.python.org/downloads/)
-- **MongoDB** — [Atlas](https://www.mongodb.com/cloud/atlas) (recommended) or local installation
-- **Ollama** — [Download](https://ollama.ai/) (required for local MedGemma model)
-- **Git** — for version control
+- **Python 3.10+**
+- **MongoDB** — Atlas or local MongoDB instance
+- **Ollama** — Local LLM runtime with `medgemma:4b` pulled
+- **Groq API Key** — For the cloud reasoning coordinator
 
 ---
 
 ## Quick Start
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/<your-org>/AI_Medical_Multi_Agent.git
-cd AI_Medical_Multi_Agent
-```
-
-### 2. Create Virtual Environment
+### 1. Create Virtual Environment & Install Dependencies
 
 ```bash
 cd backend
@@ -29,107 +22,59 @@ python -m venv .venv
 
 # macOS/Linux
 source .venv/bin/activate
-```
 
-### 3. Install Dependencies
-
-```bash
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Configure Environment
+### 2. Configure Environment
 
 ```bash
-# Copy the example env file
 cp .env.example .env
-
-# Edit .env with your actual values:
-# - GEMINI_API_KEY: from Google AI Studio (https://aistudio.google.com/)
-# - MONGODB_URI: your MongoDB Atlas connection string
-# - OLLAMA_BASE_URL: default http://localhost:11434
-# - OLLAMA_MODEL: default medgemma:4b
 ```
 
-### 5. Set Up Ollama (Local LLM)
+Minimum required variables in `backend/.env`:
+- `GROQ_API_KEY` — Groq API key for `GroqCoordinator`
+- `MONGODB_URI` — MongoDB connection string
+- `OLLAMA_BASE_URL` — Default `http://localhost:11434`
+- `OLLAMA_MODEL` — Default `medgemma:4b`
+
+Optional features in `.env.example` include Gmail SMTP / SendGrid alert credentials, `NOTIFICATION_DRY_RUN`, JWT auth (`REQUIRE_AUTH`), Fernet `FIELD_ENCRYPTION_KEY`, and OpenTelemetry tracing (`ENABLE_TRACING`).
+
+### 3. Verify Ollama & MedGemma
 
 ```bash
-# Install Ollama, then pull the model:
 ollama pull medgemma:4b
-
-# Verify it's running:
-curl http://localhost:11434/api/tags
+python test_medgemma.py
 ```
 
-### 6. Run the Server
+### 4. Run the API Server
 
 ```bash
-cd backend
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 7. Verify Health
-
-```bash
-# Simple liveness check
-curl http://localhost:8000/api/v1/health
-
-# Detailed dependency status
-curl http://localhost:8000/api/v1/health/dependencies
-```
+Verify health endpoints:
+- `GET http://localhost:8000/api/v1/health`
+- `GET http://localhost:8000/api/v1/health/dependencies`
 
 ---
 
-## Running Tests
+## Running Tests & Quality Checks
 
 ```bash
 cd backend
+
+# Full test suite (unit, integration, security, privacy, chaos)
+pytest -q
 
 # Unit tests with coverage
 pytest tests/unit -v --cov=app --cov-report=term-missing
 
-# Linting
-flake8 app --max-line-length=120
-
-# Type checking
-mypy app --ignore-missing-imports
-
-# Code formatting check
+# Linting, formatting, and type checking
+flake8 app --max-line-length=120 --extend-ignore=E203,W503
 black --check app tests
-```
-
----
-
-## Project Structure
-
-```
-backend/
-├── .env.example          # Environment variable template
-├── requirements.txt      # Python dependencies
-├── pyproject.toml        # Build and tool configuration
-├── app/
-│   ├── __init__.py
-│   ├── main.py           # FastAPI application entry point
-│   ├── api/
-│   │   └── v1/
-│   │       └── routes_health.py   # Health check endpoints
-│   ├── core/
-│   │   ├── config.py     # Pydantic settings management
-│   │   ├── logging.py    # Structured logging (structlog)
-│   │   └── middleware.py  # Request correlation middleware
-│   ├── db/
-│   │   └── client.py     # Async MongoDB client abstraction
-│   ├── models/           # Domain models (Phase 2)
-│   └── services/
-│       └── health_service.py  # Dependency health checks
-├── tests/
-│   └── unit/
-│       ├── test_config.py
-│       ├── test_logging.py
-│       └── test_db_client.py
-└── docs/
-    ├── setup.md           # This file
-    └── architecture.md    # Architecture overview
+mypy app --ignore-missing-imports
 ```
 
 ---
@@ -138,7 +83,7 @@ backend/
 
 | Issue | Solution |
 |-------|----------|
-| `ModuleNotFoundError: app` | Ensure you're running from the `backend/` directory |
-| MongoDB connection timeout | Verify `MONGODB_URI` in `.env`; check Atlas network access |
-| Ollama not reachable | Ensure Ollama is running: `ollama serve` |
-| `ValidationError` on startup | Check all required env vars are set in `.env` |
+| `ModuleNotFoundError: app` | Ensure commands run from `backend/` |
+| MongoDB connection timeout | Verify `MONGODB_URI` in `backend/.env` and network access |
+| Ollama not reachable | Ensure `ollama serve` is running and `medgemma:4b` is pulled |
+| `ValidationError` on startup | Check required env vars (`GROQ_API_KEY`, `MONGODB_URI`) in `backend/.env` |

@@ -20,6 +20,7 @@ from app.core.rate_limiter import reset_rate_limiter, _request_log
 def _get_rate_middleware(test_app: Any):
     """Get the RateLimitMiddleware instance from the app middleware stack."""
     from app.core.rate_limiter import RateLimitMiddleware
+
     for middleware in test_app.middleware_stack.__dict__.get("app", test_app).__dict__.values():
         if isinstance(middleware, RateLimitMiddleware):
             return middleware
@@ -52,27 +53,35 @@ class TestRateLimiting:
         """Login endpoint should be rate limited when limit is exceeded."""
         # Pre-fill the rate limiter with fake timestamps to simulate exhaustion
         import time
+
         key = "login:testclient"
         now = time.monotonic()
         _request_log[key] = [now - i * 0.01 for i in range(1001)]
 
-        resp = test_client.post("/api/v1/auth/login", json={
-            "email": "user@example.com",
-            "password": "AnyPass123",
-        })
+        resp = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "user@example.com",
+                "password": "AnyPass123",
+            },
+        )
         assert resp.status_code == 429
 
     def test_rate_limit_429_has_retry_after(self, test_client: TestClient, test_app: Any):
         """429 responses should include Retry-After header."""
         import time
+
         key = "login:testclient"
         now = time.monotonic()
         _request_log[key] = [now - i * 0.01 for i in range(1001)]
 
-        resp = test_client.post("/api/v1/auth/login", json={
-            "email": "user@example.com",
-            "password": "AnyPass123",
-        })
+        resp = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "user@example.com",
+                "password": "AnyPass123",
+            },
+        )
         assert resp.status_code == 429
         assert "Retry-After" in resp.headers
 
@@ -85,15 +94,18 @@ class TestRateLimiting:
     def test_rate_limit_response_body(self, test_client: TestClient, test_app: Any):
         """429 response should have helpful error message."""
         import time
+
         key = "login:testclient"
         now = time.monotonic()
         _request_log[key] = [now - i * 0.01 for i in range(1001)]
 
-        resp = test_client.post("/api/v1/auth/login", json={
-            "email": "user@example.com",
-            "password": "pass",
-        })
+        resp = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "user@example.com",
+                "password": "pass",
+            },
+        )
         assert resp.status_code == 429
         data = resp.json()
         assert "rate limit" in data.get("detail", "").lower()
-

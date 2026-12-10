@@ -1,5 +1,5 @@
-import React, { useContext, useState, useEffect } from "react";
-import { AppContext } from "../../context/AppContext";
+import React, { useContext, useState } from "react";
+import { AppContext } from "../../context/AppContextDef";
 
 export default function SOSModal() {
   const {
@@ -20,16 +20,15 @@ export default function SOSModal() {
     T,
   } = useContext(AppContext);
 
-  const [inputEmail, setInputEmail] = useState("");
-
-  // Sync caregiver email on open
-  useEffect(() => {
-    if (showSOS) {
-      setInputEmail(caregiverEmail || userData?.email || "caregiver@hospital.org");
-    }
-  }, [showSOS, caregiverEmail, userData]);
+  const [draftEmail, setDraftEmail] = useState(null);
+  const inputEmail = draftEmail ?? (caregiverEmail || userData?.email || "caregiver@hospital.org");
 
   if (!showSOS) return null;
+
+  const handleClose = () => {
+    setDraftEmail(null);
+    cancelSOS();
+  };
 
   const handleConfirm = () => {
     const trimmed = inputEmail.trim() || "caregiver@hospital.org";
@@ -75,7 +74,7 @@ export default function SOSModal() {
       >
         {/* Top Dismiss Button */}
         <button
-          onClick={cancelSOS}
+          onClick={handleClose}
           style={{
             position: "absolute",
             top: 16,
@@ -172,7 +171,7 @@ export default function SOSModal() {
                 <input
                   type="email"
                   value={inputEmail}
-                  onChange={(e) => setInputEmail(e.target.value)}
+                  onChange={(e) => setDraftEmail(e.target.value)}
                   placeholder="caregiver@hospital.org"
                   style={{
                     flex: 1,
@@ -197,7 +196,7 @@ export default function SOSModal() {
                 }}
               >
                 <span>⚡</span>
-                <span>Powered by Gmail SMTP (Google App Passwords / Nodemailer)</span>
+                <span>Powered by Gmail SMTP</span>
               </div>
             </div>
 

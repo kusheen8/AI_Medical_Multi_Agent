@@ -123,27 +123,30 @@ class TestGroqCoordinator:
 
     @pytest.fixture
     def mock_groq_response(self) -> str:
-        return json.dumps({
-            "instructions": "1. Analyze cardiovascular symptoms. 2. Check risk factors.",
-            "allowed_data_classes": ["vitals", "symptoms", "medications"],
-            "focus_areas": ["cardiac", "respiratory"],
-            "risk_assessment_criteria": "Assess based on symptom severity and history.",
-            "recommended_analyses": ["ECG", "blood panel"],
-        })
+        return json.dumps(
+            {
+                "instructions": "1. Analyze cardiovascular symptoms. 2. Check risk factors.",
+                "allowed_data_classes": ["vitals", "symptoms", "medications"],
+                "focus_areas": ["cardiac", "respiratory"],
+                "risk_assessment_criteria": "Assess based on symptom severity and history.",
+                "recommended_analyses": ["ECG", "blood panel"],
+            }
+        )
 
     @patch("app.services.coordinator.groq_coordinator.AsyncGroq")
     @pytest.mark.asyncio
     async def test_generate_trace_success(
-        self, mock_async_groq: MagicMock, test_settings: Settings,
-        mock_privacy_filter: PrivacyFilter, sample_patient_doc: dict,
+        self,
+        mock_async_groq: MagicMock,
+        test_settings: Settings,
+        mock_privacy_filter: PrivacyFilter,
+        sample_patient_doc: dict,
         mock_groq_response: str,
     ) -> None:
         # Setup mock
         mock_client_instance = AsyncMock()
         mock_chat_completion = MagicMock()
-        mock_chat_completion.choices = [
-            MagicMock(message=MagicMock(content=mock_groq_response))
-        ]
+        mock_chat_completion.choices = [MagicMock(message=MagicMock(content=mock_groq_response))]
         mock_client_instance.chat.completions.create = AsyncMock(return_value=mock_chat_completion)
         mock_async_groq.return_value = mock_client_instance
 
@@ -167,8 +170,11 @@ class TestGroqCoordinator:
     @patch("app.services.coordinator.groq_coordinator.AsyncGroq")
     @pytest.mark.asyncio
     async def test_generate_trace_no_phi_in_request(
-        self, mock_async_groq: MagicMock, test_settings: Settings,
-        mock_privacy_filter: PrivacyFilter, sample_patient_doc: dict,
+        self,
+        mock_async_groq: MagicMock,
+        test_settings: Settings,
+        mock_privacy_filter: PrivacyFilter,
+        sample_patient_doc: dict,
         mock_groq_response: str,
     ) -> None:
         # Track what prompts are sent to Groq
@@ -176,9 +182,7 @@ class TestGroqCoordinator:
 
         mock_client_instance = AsyncMock()
         mock_chat_completion = MagicMock()
-        mock_chat_completion.choices = [
-            MagicMock(message=MagicMock(content=mock_groq_response))
-        ]
+        mock_chat_completion.choices = [MagicMock(message=MagicMock(content=mock_groq_response))]
 
         async def capture_create(*args, **kwargs):
             messages = kwargs.get("messages", [])
@@ -209,8 +213,11 @@ class TestGroqCoordinator:
     @patch("app.services.coordinator.groq_coordinator.AsyncGroq")
     @pytest.mark.asyncio
     async def test_generate_trace_unknown_task_type(
-        self, mock_async_groq: MagicMock, test_settings: Settings,
-        mock_privacy_filter: PrivacyFilter, sample_patient_doc: dict,
+        self,
+        mock_async_groq: MagicMock,
+        test_settings: Settings,
+        mock_privacy_filter: PrivacyFilter,
+        sample_patient_doc: dict,
     ) -> None:
         mock_async_groq.return_value = MagicMock()
 
@@ -227,10 +234,12 @@ class TestGroqCoordinator:
 
     def test_parse_response_valid_json(self, test_settings: Settings) -> None:
         coordinator = GroqCoordinator(settings=test_settings)
-        response = json.dumps({
-            "instructions": "Step 1: Analyze symptoms",
-            "allowed_data_classes": ["vitals"],
-        })
+        response = json.dumps(
+            {
+                "instructions": "Step 1: Analyze symptoms",
+                "allowed_data_classes": ["vitals"],
+            }
+        )
         result = coordinator._parse_response(response, "symptom_analysis")
         assert result["instructions"] == "Step 1: Analyze symptoms"
         assert result["allowed_data_classes"] == ["vitals"]

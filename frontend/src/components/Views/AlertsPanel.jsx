@@ -1,6 +1,6 @@
 import React, { useContext, useState, useEffect, useCallback } from "react";
-import { AppContext } from "../../context/AppContext";
-import { COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { COLORS } from "../../constants/theme";
 import { alertsApi } from "../../services/apiService";
 
 const SEVERITY_STYLES = {

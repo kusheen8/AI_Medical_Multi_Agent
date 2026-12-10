@@ -12,7 +12,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from bson import ObjectId
 
-from app.services.circuit_breaker import CircuitBreaker, CircuitBreakerOpen, CircuitState, reset_all_circuit_breakers
+from app.services.circuit_breaker import (
+    CircuitBreaker,
+    CircuitBreakerOpen,
+    CircuitState,
+    reset_all_circuit_breakers,
+)
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.notifications.providers.base import NotificationProvider, ProviderResponse
 from app.services.notifications.providers.sms_provider import TwilioSMSProvider
@@ -58,9 +63,7 @@ class TestScenario1OllamaDown:
         mock_queue.mark_failed = AsyncMock(return_value=True)
 
         mock_analyzer = MagicMock()
-        mock_analyzer.analyze = AsyncMock(
-            side_effect=ConnectionError("Ollama is offline")
-        )
+        mock_analyzer.analyze = AsyncMock(side_effect=ConnectionError("Ollama is offline"))
 
         mock_policy = MagicMock()
         mock_policy.evaluate = AsyncMock(return_value=[])
@@ -78,10 +81,12 @@ class TestScenario1OllamaDown:
         )
 
         # Mock the coordinator to return a trace
-        worker._coordinator.generate_reasoning_trace = AsyncMock(return_value={
-            "task_type": "symptom_analysis",
-            "instructions": "test",
-        })
+        worker._coordinator.generate_reasoning_trace = AsyncMock(
+            return_value={
+                "task_type": "symptom_analysis",
+                "instructions": "test",
+            }
+        )
         worker._patient_repo.get_by_id = AsyncMock(return_value={"_id": ObjectId()})
         worker._trace_repo.create_trace = AsyncMock(return_value={"_id": ObjectId()})
 
@@ -122,9 +127,7 @@ class TestScenario2SMSRateLimit:
                 raise RuntimeError("429 Too Many Requests")
             return "sent"
 
-        result = await handler.execute_with_retry(
-            rate_limited_send, item_id="sms-1"
-        )
+        result = await handler.execute_with_retry(rate_limited_send, item_id="sms-1")
         assert result.success is True
         assert result.attempts == 3
         assert call_count == 3
@@ -148,9 +151,7 @@ class TestScenario3EmailTimeout:
         async def always_timeout():
             raise TimeoutError("Connection timed out")
 
-        result = await handler.execute_with_retry(
-            always_timeout, item_id="email-1"
-        )
+        result = await handler.execute_with_retry(always_timeout, item_id="email-1")
         assert result.success is False
         assert result.sent_to_dlq is True
         assert result.failure_type == FailureType.TIMEOUT
@@ -269,10 +270,12 @@ class TestScenario6Idempotency:
         assert result is None
 
         # Second call: cache hit
-        repo.get_by_key = AsyncMock(return_value={
-            "key": key,
-            "response_body": {"id": "alert-123", "status": "pending"},
-        })
+        repo.get_by_key = AsyncMock(
+            return_value={
+                "key": key,
+                "response_body": {"id": "alert-123", "status": "pending"},
+            }
+        )
         result = await check_idempotency(key, repo)
         assert result is not None
         assert result["id"] == "alert-123"
@@ -305,13 +308,19 @@ class TestScenario7WebhookOrder:
         }
 
         # Simulate $push operation
-        collection.find_one_and_update = AsyncMock(return_value={
-            **alert_doc,
-            "delivery_receipts": [
-                {"channel": "sms", "status": "sent", "attempted_at": "2026-04-01T10:00:00Z"},
-                {"channel": "sms", "status": "delivered", "attempted_at": "2026-04-01T10:01:00Z"},
-            ],
-        })
+        collection.find_one_and_update = AsyncMock(
+            return_value={
+                **alert_doc,
+                "delivery_receipts": [
+                    {"channel": "sms", "status": "sent", "attempted_at": "2026-04-01T10:00:00Z"},
+                    {
+                        "channel": "sms",
+                        "status": "delivered",
+                        "attempted_at": "2026-04-01T10:01:00Z",
+                    },
+                ],
+            }
+        )
         collection.find_one = AsyncMock(return_value=alert_doc)
         mock_client.get_collection = MagicMock(return_value=collection)
 

@@ -41,7 +41,7 @@ class PrivacyFilter:
     ) -> dict[str, Any]:
         """Prepare a de-identified context dictionary for the cloud coordinator.
 
-        This is the ONLY data that should be sent to Gemini.
+        This is the ONLY data that should be sent to Groq.
 
         Args:
             patient_doc: Raw patient document from MongoDB.

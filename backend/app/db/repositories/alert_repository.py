@@ -6,7 +6,7 @@ idempotency key lookup, acknowledgement, and delivery receipt management.
 """
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 from bson import ObjectId
 
@@ -61,9 +61,7 @@ class AlertRepository(BaseRepository):
         filter_query = {"status": status}
         return await self.list(filter_query=filter_query, page=page, page_size=page_size)
 
-    async def find_by_idempotency_key(
-        self, idempotency_key: str
-    ) -> dict[str, Any] | None:
+    async def find_by_idempotency_key(self, idempotency_key: str) -> dict[str, Any] | None:
         """Find an alert by its idempotency key.
 
         Args:
@@ -72,11 +70,12 @@ class AlertRepository(BaseRepository):
         Returns:
             The alert document if found, or None.
         """
-        return await self._collection.find_one({"idempotency_key": idempotency_key})
+        return cast(
+            dict[str, Any] | None,
+            await self._collection.find_one({"idempotency_key": idempotency_key}),
+        )
 
-    async def acknowledge(
-        self, alert_id: str, acknowledged_by: str
-    ) -> dict[str, Any]:
+    async def acknowledge(self, alert_id: str, acknowledged_by: str) -> dict[str, Any]:
         """Acknowledge an alert, stopping retry notifications.
 
         Args:
@@ -109,7 +108,7 @@ class AlertRepository(BaseRepository):
         if result is None:
             raise NotFoundError(self.COLLECTION, alert_id)
 
-        return result
+        return cast(dict[str, Any], result)
 
     async def add_delivery_receipt(
         self, alert_id: str, receipt_data: dict[str, Any]
@@ -142,11 +141,9 @@ class AlertRepository(BaseRepository):
         if result is None:
             raise NotFoundError(self.COLLECTION, alert_id)
 
-        return result
+        return cast(dict[str, Any], result)
 
-    async def find_failed(
-        self, page: int = 1, page_size: int = 20
-    ) -> dict[str, Any]:
+    async def find_failed(self, page: int = 1, page_size: int = 20) -> dict[str, Any]:
         """Find alerts that have failed or have undelivered channels.
 
         Returns alerts with overall status 'failed' or alerts

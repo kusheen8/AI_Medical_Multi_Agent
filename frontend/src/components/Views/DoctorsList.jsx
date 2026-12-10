@@ -1,6 +1,7 @@
 import React, { useContext, useState } from "react";
-import { AppContext } from "../../context/AppContext";
-import { DOCTORS, COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { COLORS } from "../../constants/theme";
+import { DOCTORS } from "../../data/mockData";
 
 export default function DoctorsList() {
   const { T } = useContext(AppContext);

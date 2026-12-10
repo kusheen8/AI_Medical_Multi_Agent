@@ -8,7 +8,6 @@
  *  - Typed helpers for every backend route group
  */
 
-// Replace line 11 with:
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 // ── Token Management ─────────────────────────────────────────────────────

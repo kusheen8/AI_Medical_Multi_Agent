@@ -1,8 +1,8 @@
 # AI Medical Multi-Agent Agent Guidelines
 
 ## Environment Setup
-- Copy `.env.example` to `.env` and fill in required values:
-  - `GEMINI_API_KEY` (from Google AI Studio)
+- Copy `backend/.env.example` to `backend/.env` and fill in required values:
+  - `GROQ_API_KEY` (from Groq Console)
   - `MONGODB_URI` (MongoDB Atlas connection string)
   - `OLLAMA_BASE_URL` (default: http://localhost:11434)
   - `OLLAMA_MODEL` (default: medgemma:4b)
@@ -13,61 +13,44 @@
 - This verifies Ollama connectivity and model responsiveness
 
 ## Important Notes
-- Motor MongoDB driver is deprecated (will be removed May 14, 2026) - consider migrating to PyMongo Async driver
-- Google Generative AI packages are deprecated - migrate to `google-genai` SDK
+- Motor MongoDB driver is deprecated (will be removed May 14, 2026) - `backend/app/db/client.py` wraps Motor to enable PyMongo Async migration
+- Cloud coordinator uses Groq (`groq` SDK, `GroqCoordinator`); local agents use MedGemma 4B via Ollama
 - Local agents process sensitive data via MedGemma 4B (Ollama) for privacy
-- Cloud agents use Gemini 1.5 Flash for task coordination and caregiver notifications
+- Caregiver notifications dispatch via Gmail SMTP (`GmailSmtpEmailProvider`), SendGrid, Twilio, or FCM
 
 ## Project Structure
-- Cloud Agents: LLM Coordinator, Caregiver Notification
-- Local Agents: Medical Analyzer, History Summarizer
-- Backend: FastAPI with asynchronous task handling
+- Cloud Agents: LLM Coordinator (`GroqCoordinator`), Caregiver Notification (`CaregiverNotifier`)
+- Local Agents: Medical Analyzer (`MedicalAnalyzer`), History Summarizer (`HistorySummarizer`)
+- Backend: FastAPI with asynchronous task handling (`backend/`)
+- Frontend: React + Vite SPA (`frontend/`)
 
-## Phase-Based Implementation
+## Phase-Based Implementation (Archived)
 
-All backend development follows **5 modular phases** with clear deliverables, dependencies, and exit criteria. Reference these documents:
+All 5 backend phases are complete. Historical phase plans are archived under `docs/archive/phases/`:
 
 ### Quick Start for Agents
-1. **First time?** Start with [`PHASE_INDEX.md`](PHASE_INDEX.md) (5 min overview)
-2. **Need guidance?** Use [`QUICK_REFERENCE_FOR_AGENTS.md`](QUICK_REFERENCE_FOR_AGENTS.md) (quick reference)
-3. **Ready to execute?** Follow [`.github/instructions/PHASE_EXECUTION.instructions.md`](.github/instructions/PHASE_EXECUTION.instructions.md) (detailed execution guide)
-4. **Starting phase work?** Copy [`AGENT_EXECUTION_TEMPLATE.md`](AGENT_EXECUTION_TEMPLATE.md) (ready-to-use checklist)
+1. **Overview:** [`docs/archive/phases/PHASE_INDEX.md`](docs/archive/phases/PHASE_INDEX.md)
+2. **Quick reference:** [`docs/archive/phases/QUICK_REFERENCE_FOR_AGENTS.md`](docs/archive/phases/QUICK_REFERENCE_FOR_AGENTS.md)
+3. **Execution guide:** [`.github/instructions/PHASE_EXECUTION.instructions.md`](.github/instructions/PHASE_EXECUTION.instructions.md)
+4. **Template:** [`docs/archive/phases/AGENT_EXECUTION_TEMPLATE.md`](docs/archive/phases/AGENT_EXECUTION_TEMPLATE.md)
 
 ### Phase Overview
 
 | Phase | Weeks | Focus | File |
 |-------|-------|-------|------|
-| **1: Foundation** | 1-2 | FastAPI scaffold, config, logging, health checks | [`PHASE_1_FOUNDATION.md`](PHASE_1_FOUNDATION.md) |
-| **2: Core Domain** | 3-4 | Data models, repositories, CRUD API endpoints | [`PHASE_2_CORE_DOMAIN.md`](PHASE_2_CORE_DOMAIN.md) |
-| **3: Agent Pipeline** | 5-6 | Hybrid cloud/local workflow, PHI boundary enforcement | [`PHASE_3_AGENT_PIPELINE.md`](PHASE_3_AGENT_PIPELINE.md) |
-| **4: Alerts & Reliability** | 7 | Notifications, retries, circuit breaker, delivery tracking | [`PHASE_4_ALERTS_RELIABILITY.md`](PHASE_4_ALERTS_RELIABILITY.md) |
-| **5: Hardening & Compliance** | 8 | Auth, encryption, privacy tests, security, runbooks | [`PHASE_5_HARDENING_COMPLIANCE.md`](PHASE_5_HARDENING_COMPLIANCE.md) |
+| **1: Foundation** | 1-2 | FastAPI scaffold, config, logging, health checks | [`PHASE_1_FOUNDATION.md`](docs/archive/phases/PHASE_1_FOUNDATION.md) |
+| **2: Core Domain** | 3-4 | Data models, repositories, CRUD API endpoints | [`PHASE_2_CORE_DOMAIN.md`](docs/archive/phases/PHASE_2_CORE_DOMAIN.md) |
+| **3: Agent Pipeline** | 5-6 | Hybrid cloud/local workflow, PHI boundary enforcement | [`PHASE_3_AGENT_PIPELINE.md`](docs/archive/phases/PHASE_3_AGENT_PIPELINE.md) |
+| **4: Alerts & Reliability** | 7 | Notifications, retries, circuit breaker, delivery tracking | [`PHASE_4_ALERTS_RELIABILITY.md`](docs/archive/phases/PHASE_4_ALERTS_RELIABILITY.md) |
+| **5: Hardening & Compliance** | 8 | Auth, encryption, privacy tests, security, runbooks | [`PHASE_5_HARDENING_COMPLIANCE.md`](docs/archive/phases/PHASE_5_HARDENING_COMPLIANCE.md) |
 
 ### Key Principles
-- ✅ **Hybrid Security:** Gemini (cloud) handles non-sensitive reasoning; Ollama (local) processes PHI
+- ✅ **Hybrid Security:** Groq (cloud) handles non-sensitive reasoning; Ollama (local) processes PHI
 - ✅ **Async & Decoupled:** API accepts tasks immediately; background workers process via queue
 - ✅ **Auditable:** Every PHI access logged; encryption at rest and in transit
-- ✅ **Sequential Phases:** Each phase builds on previous; no parallel work
-
-### Phase Execution Workflow
-1. Read current phase document (e.g., `PHASE_3_AGENT_PIPELINE.md`)
-2. Review deliverables and acceptance criteria (checkboxes)
-3. Follow implementation sequence
-4. Verify all exit criteria before next phase
-5. Move to next phase only when gates are passed
 
 ### For Questions
-- "What phase should I work on?" → [`PHASE_INDEX.md`](PHASE_INDEX.md)
-- "How do I execute a phase?" → [`.github/instructions/PHASE_EXECUTION.instructions.md`](.github/instructions/PHASE_EXECUTION.instructions.md)
-- "What's a quick reference?" → [`QUICK_REFERENCE_FOR_AGENTS.md`](QUICK_REFERENCE_FOR_AGENTS.md)
-- "I'm confused about sequencing" → [`.github/instructions/PHASE_EXECUTION.instructions.md`](.github/instructions/PHASE_EXECUTION.instructions.md) "Common Agent Mistakes" section
-- "What prevents PHI leakage?" → [`PHASE_3_AGENT_PIPELINE.md`](PHASE_3_AGENT_PIPELINE.md) "D3.9: PHI Boundary Enforcement"
-
-### Important Notes for Phase Execution
-- **Motor deprecation (May 2026):** Phase 1 D1.4 handles migration path to PyMongo async
-- **Google SDK deprecation:** Phase 1 uses `google-genai` SDK (not deprecated packages)
-- **PHI boundary (Phase 3 critical):** Never send raw patient data to Gemini API; only Reasoning Traces
-- **Exit gates required:** All phases must have exit criteria verified ✓ before proceeding
+- "What prevents PHI leakage?" → [`PHASE_3_AGENT_PIPELINE.md`](docs/archive/phases/PHASE_3_AGENT_PIPELINE.md) "D3.9: PHI Boundary Enforcement"
 
 ---
 

@@ -1,8 +1,9 @@
-import React, { useContext, useState, useEffect } from "react";
+import React, { useContext, useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { AppContext } from "../../context/AppContext";
-import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, SYMPTOMS, APPOINTMENTS, COLORS } from "../../data/mockData";
-import { vitalsApi, analysisApi } from "../../services/apiService";
+import { AppContext } from "../../context/AppContextDef";
+import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, SYMPTOMS, COLORS } from "../../constants/theme";
+import { APPOINTMENTS } from "../../data/mockData";
+import { vitalsApi } from "../../services/apiService";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
 export default function Dashboard() {
@@ -22,7 +23,7 @@ export default function Dashboard() {
     navigate("/chat");
   };
 
-  const fetchVitals = async () => {
+  const fetchVitals = useCallback(async () => {
     const patientId = userData?.patientDbId || userData?.backendId;
     if (backendOnline && patientId) {
       try {
@@ -36,11 +37,11 @@ export default function Dashboard() {
         console.error("Failed to fetch vitals", err);
       }
     }
-  };
+  }, [backendOnline, userData?.patientDbId, userData?.backendId]);
 
   useEffect(() => {
     fetchVitals();
-  }, [backendOnline, userData]);
+  }, [fetchVitals]);
 
   const submitVitals = async (e) => {
     e.preventDefault();

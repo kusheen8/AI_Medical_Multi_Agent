@@ -60,6 +60,7 @@ class TestAuthenticationBypass:
 
     def test_refresh_token_cant_be_used_as_access(self, test_client: TestClient, test_app: Any):
         from app.core.security import create_refresh_token
+
         refresh = create_refresh_token(user_id="user123")
         response = test_client.get(
             "/api/v1/admin/health/summary",
@@ -78,9 +79,7 @@ class TestInjectionPrevention:
     def test_nosql_injection_in_patient_name(self, test_client: TestClient, test_app: Any):
         """Attempt NoSQL injection via patient name field."""
         collection = test_app.state.db_client.get_collection.return_value
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
 
         # These should be safely stored as strings, not executed
         injection_payloads = [
@@ -89,11 +88,14 @@ class TestInjectionPrevention:
             '{"$where": "sleep(5000)"}',
         ]
         for payload in injection_payloads:
-            response = test_client.post("/api/v1/patients", json={
-                "name": str(payload) if not isinstance(payload, str) else payload,
-                "dob": "1985-03-15",
-                "sex": "M",
-            })
+            response = test_client.post(
+                "/api/v1/patients",
+                json={
+                    "name": str(payload) if not isinstance(payload, str) else payload,
+                    "dob": "1985-03-15",
+                    "sex": "M",
+                },
+            )
             # Pydantic validates the name is a string, so these should pass
             # but be stored safely as strings
             assert response.status_code in (201, 422)
@@ -113,17 +115,22 @@ class TestInjectionPrevention:
     def test_command_injection_in_symptoms(self, test_client: TestClient, test_app: Any):
         """Attempt command injection via symptom text."""
         collection = test_app.state.db_client.get_collection.return_value
-        collection.find_one = AsyncMock(return_value={
-            "_id": ObjectId(SAMPLE_PATIENT_ID),
-            "name": "Test",
-            "dob": "1985-03-15",
-            "sex": "M",
-        })
+        collection.find_one = AsyncMock(
+            return_value={
+                "_id": ObjectId(SAMPLE_PATIENT_ID),
+                "name": "Test",
+                "dob": "1985-03-15",
+                "sex": "M",
+            }
+        )
 
-        response = test_client.post("/api/v1/analyze/symptoms", json={
-            "patient_id": SAMPLE_PATIENT_ID,
-            "symptoms": "; rm -rf / ; echo 'pwned'",
-        })
+        response = test_client.post(
+            "/api/v1/analyze/symptoms",
+            json={
+                "patient_id": SAMPLE_PATIENT_ID,
+                "symptoms": "; rm -rf / ; echo 'pwned'",
+            },
+        )
         # Should accept as text (202) — no command execution occurs
         assert response.status_code == 202
 
@@ -141,15 +148,16 @@ class TestInjectionPrevention:
     def test_xss_payload_in_patient_name(self, test_client: TestClient, test_app: Any):
         """XSS payloads should be stored as-is (JSON API, no HTML rendering)."""
         collection = test_app.state.db_client.get_collection.return_value
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
 
-        response = test_client.post("/api/v1/patients", json={
-            "name": '<script>alert("xss")</script>',
-            "dob": "1985-03-15",
-            "sex": "M",
-        })
+        response = test_client.post(
+            "/api/v1/patients",
+            json={
+                "name": '<script>alert("xss")</script>',
+                "dob": "1985-03-15",
+                "sex": "M",
+            },
+        )
         # API returns JSON — XSS is not applicable
         assert response.status_code == 201
         data = response.json()
@@ -173,9 +181,7 @@ class TestDataExposure:
 
     def test_404_no_internal_details(self, test_client: TestClient, test_app: Any):
         """404 responses should not reveal internal structure."""
-        test_app.state.db_client.get_collection.return_value.find_one = AsyncMock(
-            return_value=None
-        )
+        test_app.state.db_client.get_collection.return_value.find_one = AsyncMock(return_value=None)
         valid_id = str(ObjectId())
         response = test_client.get(f"/api/v1/patients/{valid_id}")
         assert response.status_code == 404
@@ -188,10 +194,13 @@ class TestDataExposure:
         collection = test_app.state.db_client.get_collection.return_value
         collection.find_one = AsyncMock(return_value=None)
 
-        response = test_client.post("/api/v1/auth/login", json={
-            "email": "nouser@example.com",
-            "password": "AnyPass123",
-        })
+        response = test_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "nouser@example.com",
+                "password": "AnyPass123",
+            },
+        )
         assert response.status_code == 401
         detail = response.json().get("detail", "")
         # Should not reveal whether user exists or which credential was wrong

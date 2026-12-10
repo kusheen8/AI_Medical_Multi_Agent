@@ -163,9 +163,7 @@ class PolicyEngine:
             dry_run=is_dry_run,
         )
 
-    def _evaluate_threshold(
-        self, rule: dict[str, Any], risk_level: str
-    ) -> tuple[bool, str]:
+    def _evaluate_threshold(self, rule: dict[str, Any], risk_level: str) -> tuple[bool, str]:
         """Check if the risk level meets or exceeds the rule's threshold.
 
         Args:
@@ -189,9 +187,7 @@ class PolicyEngine:
             )
         return False, ""
 
-    def _evaluate_emergency_pattern(
-        self, rule: dict[str, Any], symptoms: str
-    ) -> tuple[bool, str]:
+    def _evaluate_emergency_pattern(self, rule: dict[str, Any], symptoms: str) -> tuple[bool, str]:
         """Check if symptoms match any known emergency patterns.
 
         Args:
@@ -214,8 +210,7 @@ class PolicyEngine:
             match_threshold = min(2, len(pattern))
             if len(matching_keywords) >= match_threshold:
                 return True, (
-                    f"Emergency pattern matched: {matching_keywords} "
-                    f"(from pattern: {pattern})"
+                    f"Emergency pattern matched: {matching_keywords} " f"(from pattern: {pattern})"
                 )
         return False, ""
 

@@ -24,6 +24,7 @@ _CACHE_TTL_SECONDS = 10.0
 
 class DependencyStatus(str, Enum):
     """Status of an individual dependency."""
+
     HEALTHY = "healthy"
     UNHEALTHY = "unhealthy"
     DEGRADED = "degraded"
@@ -32,6 +33,7 @@ class DependencyStatus(str, Enum):
 @dataclass
 class DependencyCheck:
     """Result of a single dependency health check."""
+
     name: str
     status: DependencyStatus
     latency_ms: float = 0.0
@@ -55,6 +57,7 @@ class DependencyCheck:
 @dataclass
 class HealthCheckResult:
     """Aggregated health check result for all dependencies."""
+
     status: str  # "ok" | "degraded" | "unhealthy"
     dependencies: list[DependencyCheck] = field(default_factory=list)
 
@@ -146,9 +149,7 @@ class HealthService:
 
             data = resp.json()
             models = [m.get("name", "") for m in data.get("models", [])]
-            model_available = any(
-                self._settings.OLLAMA_MODEL in m for m in models
-            )
+            model_available = any(self._settings.OLLAMA_MODEL in m for m in models)
 
             return DependencyCheck(
                 name="ollama",

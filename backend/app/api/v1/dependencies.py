@@ -5,9 +5,10 @@ Provides repository instances via ``Depends()`` by extracting the
 shared ``db_client`` from ``request.app.state`` (set during lifespan).
 """
 
-from typing import Any
+from typing import Any, cast
 
-from fastapi import Request
+from bson import ObjectId
+from fastapi import HTTPException, Request, status
 
 from app.db.client import AsyncMongoClient
 from app.db.repositories.alert_repository import AlertRepository
@@ -17,12 +18,13 @@ from app.db.repositories.medical_record_repository import MedicalRecordRepositor
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.policy_repository import PolicyRepository
 from app.db.repositories.trace_repository import TraceRepository
+from app.db.repositories.vitals_repository import VitalsRepository
 from app.services.queue.task_queue import TaskQueue
 
 
 def get_db_client(request: Request) -> AsyncMongoClient:
     """Extract the shared AsyncMongoClient from app state."""
-    return request.app.state.db_client
+    return cast(AsyncMongoClient, request.app.state.db_client)
 
 
 def get_patient_repository(request: Request) -> PatientRepository:
@@ -57,7 +59,7 @@ def get_trace_repository(request: Request) -> TraceRepository:
 
 def get_task_queue(request: Request) -> TaskQueue:
     """Extract the TaskQueue from app state."""
-    return request.app.state.task_queue
+    return cast(TaskQueue, request.app.state.task_queue)
 
 
 def get_policy_repository(request: Request) -> PolicyRepository:
@@ -90,3 +92,29 @@ def get_metrics_collector(request: Request) -> Any:
 def get_dlq_manager(request: Request) -> Any:
     """Extract the DLQManager from app state."""
     return request.app.state.dlq_manager
+
+
+def get_vitals_repository(request: Request) -> VitalsRepository:
+    """Build a VitalsRepository using the shared DB client."""
+    db_client: AsyncMongoClient = request.app.state.db_client
+    return VitalsRepository(db_client)
+
+
+async def ensure_patient_exists(
+    patient_id: str,
+    patient_repo: PatientRepository,
+) -> dict[str, Any]:
+    """Validate ObjectId format and verify the patient exists in MongoDB."""
+    if not ObjectId.is_valid(patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid patient_id format.",
+        )
+
+    try:
+        return await patient_repo.get_by_id(patient_id)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Patient with id '{patient_id}' not found.",
+        )

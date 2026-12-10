@@ -133,10 +133,15 @@ class GmailSmtpEmailProvider(NotificationProvider):
         message_id = f"GM{uuid.uuid4().hex[:32]}"
         severity = meta.get("severity", "critical")
         alert_id = meta.get("alert_id", message_id)
-        subject = meta.get("subject", f"[{severity.upper()} ALERT] Medical Attention Required (ID: {alert_id[-6:]})")
+        subject = meta.get(
+            "subject",
+            f"[{severity.upper()} ALERT] Medical Attention Required (ID: {alert_id[-6:]})",
+        )
 
         actual_recipient = recipient.strip()
-        if ("@" not in actual_recipient or actual_recipient == "default-email-recipient") and self._user:
+        if (
+            "@" not in actual_recipient or actual_recipient == "default-email-recipient"
+        ) and self._user:
             actual_recipient = self._user
 
         html_body = meta.get("html_body") or self._build_default_html(
@@ -212,26 +217,34 @@ class GmailSmtpEmailProvider(NotificationProvider):
         return f"""<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #F8FAFC; margin: 0; padding: 24px; color: #1E293B;">
-  <div style="max-width: 560px; margin: 0 auto; background: #FFFFFF; border-radius: 12px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-    <div style="background: {color}; color: #FFFFFF; padding: 14px 20px; font-weight: 700; font-size: 15px; letter-spacing: 0.5px;">
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; \
+background: #F8FAFC; margin: 0; padding: 24px; color: #1E293B;">
+  <div style="max-width: 560px; margin: 0 auto; background: #FFFFFF; border-radius: 12px; \
+border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+    <div style="background: {color}; color: #FFFFFF; padding: 14px 20px; \
+font-weight: 700; font-size: 15px; letter-spacing: 0.5px;">
       🚨 AI MEDICAL MULTI-AGENT ALERT
     </div>
     <div style="padding: 24px;">
-      <div style="background: {bg}; border-left: 4px solid {color}; padding: 14px; border-radius: 6px; margin-bottom: 20px; font-size: 14px; line-height: 1.6;">
+      <div style="background: {bg}; border-left: 4px solid {color}; padding: 14px; \
+border-radius: 6px; margin-bottom: 20px; font-size: 14px; line-height: 1.6;">
         {formatted_message}
       </div>
       <div style="font-size: 12px; color: #64748B; margin-bottom: 24px;">
         <strong>Alert ID:</strong> <code>{alert_id}</code>
       </div>
       <div style="text-align: center;">
-        <a href="http://localhost:3000/alerts" style="display: inline-block; background: {color}; color: #FFFFFF; text-decoration: none; padding: 10px 24px; border-radius: 6px; font-weight: 600; font-size: 13px;">
+        <a href="http://localhost:3000/alerts" style="display: inline-block; background: {color}; \
+color: #FFFFFF; text-decoration: none; padding: 10px 24px; border-radius: 6px; \
+font-weight: 600; font-size: 13px;">
           View in Caregiver Portal
         </a>
       </div>
     </div>
-    <div style="background: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 14px 20px; font-size: 11px; color: #94A3B8;">
-      🔒 <strong>PHI Boundary Enforced:</strong> This automated notification contains de-identified telemetry only.
+    <div style="background: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 14px 20px; \
+font-size: 11px; color: #94A3B8;">
+      🔒 <strong>PHI Boundary Enforced:</strong> This automated notification contains \
+de-identified telemetry only.
     </div>
   </div>
 </body>

@@ -51,6 +51,7 @@ async def verify_admin_access(
         try:
             from app.core.security import decode_token
             from app.models.user import UserRole
+
             payload = decode_token(credentials.credentials)
             if payload.token_type != "access":
                 raise HTTPException(
@@ -174,12 +175,7 @@ async def admin_queue_tasks(
 
     filter_query = {"status": status_filter}
     total = await collection.count_documents(filter_query)
-    cursor = (
-        collection.find(filter_query)
-        .sort("created_at", -1)
-        .skip(skip)
-        .limit(page_size)
-    )
+    cursor = collection.find(filter_query).sort("created_at", -1).skip(skip).limit(page_size)
     items = await cursor.to_list(length=page_size)
 
     # Serialize ObjectIds

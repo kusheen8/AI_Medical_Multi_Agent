@@ -46,7 +46,7 @@ class TestSettings:
         assert settings.MONGODB_MIN_POOL_SIZE == 1
         assert settings.MONGODB_MAX_POOL_SIZE == 10
 
-    def test_settings_missing_gemini_key_raises(self) -> None:
+    def test_settings_missing_groq_key_raises(self) -> None:
         """Settings should fail validation when GROQ_API_KEY is missing."""
         get_settings.cache_clear()
         env = {k: v for k, v in VALID_ENV.items() if k != "GROQ_API_KEY"}

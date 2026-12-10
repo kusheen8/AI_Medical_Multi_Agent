@@ -56,13 +56,15 @@ def _make_engine(
 
     record_repo = MagicMock()
     record_items = records or []
-    record_repo.list_by_patient_id = AsyncMock(return_value={
-        "items": record_items,
-        "total": len(record_items),
-        "page": 1,
-        "page_size": 20,
-        "pages": 1,
-    })
+    record_repo.list_by_patient_id = AsyncMock(
+        return_value={
+            "items": record_items,
+            "total": len(record_items),
+            "page": 1,
+            "page_size": 20,
+            "pages": 1,
+        }
+    )
 
     return PolicyEngine(
         policy_repo=policy_repo,
@@ -86,43 +88,65 @@ class TestRiskThresholdRules:
 
     @pytest.mark.asyncio
     async def test_high_level_triggers_high_rule(self):
-        engine = _make_engine(rules=[_make_rule(
-            risk_level="high",
-            threshold_params={"min_risk_level": "high"},
-            severity="error",
-        )])
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    risk_level="high",
+                    threshold_params={"min_risk_level": "high"},
+                    severity="error",
+                )
+            ]
+        )
         triggers = await engine.evaluate("patient-1", "high", "headache")
         assert len(triggers) == 1
         assert triggers[0].severity == "error"
 
     @pytest.mark.asyncio
     async def test_low_level_does_not_trigger_high_rule(self):
-        engine = _make_engine(rules=[_make_rule(
-            risk_level="high",
-            threshold_params={"min_risk_level": "high"},
-        )])
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    risk_level="high",
+                    threshold_params={"min_risk_level": "high"},
+                )
+            ]
+        )
         triggers = await engine.evaluate("patient-1", "low", "mild headache")
         assert len(triggers) == 0
 
     @pytest.mark.asyncio
     async def test_critical_triggers_medium_rule(self):
         """Critical risk should satisfy a medium threshold."""
-        engine = _make_engine(rules=[_make_rule(
-            risk_level="medium",
-            threshold_params={"min_risk_level": "medium"},
-            severity="warning",
-        )])
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    risk_level="medium",
+                    threshold_params={"min_risk_level": "medium"},
+                    severity="warning",
+                )
+            ]
+        )
         triggers = await engine.evaluate("patient-1", "critical", "symptoms")
         assert len(triggers) == 1
 
     @pytest.mark.asyncio
     async def test_multiple_rules_can_trigger(self):
-        engine = _make_engine(rules=[
-            _make_rule(name="High rule", risk_level="high",
-                       threshold_params={"min_risk_level": "high"}, severity="error"),
-            _make_rule(name="Medium rule", risk_level="medium",
-                       threshold_params={"min_risk_level": "medium"}, severity="warning"),
-        ])
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="High rule",
+                    risk_level="high",
+                    threshold_params={"min_risk_level": "high"},
+                    severity="error",
+                ),
+                _make_rule(
+                    name="Medium rule",
+                    risk_level="medium",
+                    threshold_params={"min_risk_level": "medium"},
+                    severity="warning",
+                ),
+            ]
+        )
         triggers = await engine.evaluate("patient-1", "high", "symptoms")
         assert len(triggers) == 2
 
@@ -135,48 +159,56 @@ class TestEmergencyPatternRules:
 
     @pytest.mark.asyncio
     async def test_builtin_pattern_chest_pain_sob(self):
-        engine = _make_engine(rules=[_make_rule(
-            name="Emergency",
-            condition_type="emergency_pattern",
-        )])
-        triggers = await engine.evaluate(
-            "patient-1", "high", "chest pain with shortness of breath"
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="Emergency",
+                    condition_type="emergency_pattern",
+                )
+            ]
         )
+        triggers = await engine.evaluate("patient-1", "high", "chest pain with shortness of breath")
         assert len(triggers) == 1
         assert "chest pain" in triggers[0].reason.lower()
 
     @pytest.mark.asyncio
     async def test_no_match_on_unrelated_symptoms(self):
-        engine = _make_engine(rules=[_make_rule(
-            name="Emergency",
-            condition_type="emergency_pattern",
-        )])
-        triggers = await engine.evaluate(
-            "patient-1", "low", "mild headache"
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="Emergency",
+                    condition_type="emergency_pattern",
+                )
+            ]
         )
+        triggers = await engine.evaluate("patient-1", "low", "mild headache")
         assert len(triggers) == 0
 
     @pytest.mark.asyncio
     async def test_custom_pattern_matching(self):
-        engine = _make_engine(rules=[_make_rule(
-            name="Custom Emergency",
-            condition_type="emergency_pattern",
-            threshold_params={"patterns": [["fever", "rash"]]},
-        )])
-        triggers = await engine.evaluate(
-            "patient-1", "medium", "high fever with rash"
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="Custom Emergency",
+                    condition_type="emergency_pattern",
+                    threshold_params={"patterns": [["fever", "rash"]]},
+                )
+            ]
         )
+        triggers = await engine.evaluate("patient-1", "medium", "high fever with rash")
         assert len(triggers) == 1
 
     @pytest.mark.asyncio
     async def test_case_insensitive_matching(self):
-        engine = _make_engine(rules=[_make_rule(
-            name="Emergency",
-            condition_type="emergency_pattern",
-        )])
-        triggers = await engine.evaluate(
-            "patient-1", "high", "CHEST PAIN and SHORTNESS OF BREATH"
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="Emergency",
+                    condition_type="emergency_pattern",
+                )
+            ]
         )
+        triggers = await engine.evaluate("patient-1", "high", "CHEST PAIN and SHORTNESS OF BREATH")
         assert len(triggers) == 1
 
 
@@ -194,11 +226,13 @@ class TestConsecutiveHighRules:
             {"risk_level": "high", "_id": ObjectId()},
         ]
         engine = _make_engine(
-            rules=[_make_rule(
-                name="Consecutive",
-                condition_type="consecutive_high",
-                threshold_params={"consecutive_count": 3, "check_level": "high"},
-            )],
+            rules=[
+                _make_rule(
+                    name="Consecutive",
+                    condition_type="consecutive_high",
+                    threshold_params={"consecutive_count": 3, "check_level": "high"},
+                )
+            ],
             records=records,
         )
         triggers = await engine.evaluate("patient-1", "high", "symptoms")
@@ -212,11 +246,13 @@ class TestConsecutiveHighRules:
             {"risk_level": "low", "_id": ObjectId()},
         ]
         engine = _make_engine(
-            rules=[_make_rule(
-                name="Consecutive",
-                condition_type="consecutive_high",
-                threshold_params={"consecutive_count": 3, "check_level": "high"},
-            )],
+            rules=[
+                _make_rule(
+                    name="Consecutive",
+                    condition_type="consecutive_high",
+                    threshold_params={"consecutive_count": 3, "check_level": "high"},
+                )
+            ],
             records=records,
         )
         triggers = await engine.evaluate("patient-1", "high", "symptoms")
@@ -226,11 +262,13 @@ class TestConsecutiveHighRules:
     async def test_insufficient_records(self):
         records = [{"risk_level": "high", "_id": ObjectId()}]
         engine = _make_engine(
-            rules=[_make_rule(
-                name="Consecutive",
-                condition_type="consecutive_high",
-                threshold_params={"consecutive_count": 3, "check_level": "high"},
-            )],
+            rules=[
+                _make_rule(
+                    name="Consecutive",
+                    condition_type="consecutive_high",
+                    threshold_params={"consecutive_count": 3, "check_level": "high"},
+                )
+            ],
             records=records,
         )
         triggers = await engine.evaluate("patient-1", "high", "symptoms")

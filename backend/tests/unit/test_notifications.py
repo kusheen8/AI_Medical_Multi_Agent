@@ -13,7 +13,11 @@ from unittest.mock import AsyncMock, MagicMock
 from bson import ObjectId
 
 from app.models.alert import AlertStatus
-from app.services.circuit_breaker import CircuitBreaker, CircuitBreakerOpen, reset_all_circuit_breakers
+from app.services.circuit_breaker import (
+    CircuitBreaker,
+    CircuitBreakerOpen,
+    reset_all_circuit_breakers,
+)
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.notifications.providers.base import NotificationProvider, ProviderResponse
 from app.services.notifications.providers.sms_provider import TwilioSMSProvider
@@ -216,9 +220,7 @@ class TestPHISanitization:
 
     @pytest.mark.asyncio
     async def test_message_contains_no_patient_name(self):
-        notifier = CaregiverNotifier(
-            providers={"email": SendGridEmailProvider(dry_run=True)}
-        )
+        notifier = CaregiverNotifier(providers={"email": SendGridEmailProvider(dry_run=True)})
         # Build message directly
         message = notifier._build_message(
             severity="critical",

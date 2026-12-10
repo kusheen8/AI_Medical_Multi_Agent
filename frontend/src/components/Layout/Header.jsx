@@ -1,7 +1,8 @@
 import React, { useContext, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AppContext } from "../../context/AppContext";
-import { LANGS, COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { LANGS } from "../../constants/i18n";
+import { COLORS } from "../../constants/theme";
 
 export default function Header() {
   const { lang, setLang, T, setShowSOS, sidebarOpen, setSidebarOpen, userData, userRole, logoutUser } = useContext(AppContext);

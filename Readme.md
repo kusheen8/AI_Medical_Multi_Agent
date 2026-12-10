@@ -1,94 +1,120 @@
 # Multi-Agent Medical Support System (Hybrid AI Edition)
 
-A **hybrid multi-agent system** powered by local and cloud-based LLMs, designed to assist **elderly and chronically ill patients** with privacy-first medical guidance and coordination.
+A **hybrid multi-agent healthcare coordination system** combining cloud reasoning with local medical inference, designed to assist **elderly and chronically ill patients** with privacy-first clinical guidance, vitals tracking, and caregiver alerts.
 
->  **Disclaimer:** This project is for educational purposes only. Local medical analysis is performed by MedGemma and does not replace professional clinical judgment.
-
----
-
-## Problem Statement
-Elderly patients require constant monitoring and medication adherence, yet sharing sensitive health data with cloud providers often raises privacy concerns. This project addresses the gap between **AI capability** and **data sovereignty**.
+> **Disclaimer:** This project is for educational and research purposes only. Local medical analysis is performed by MedGemma and does not replace professional clinical judgment.
 
 ---
 
-## Project Objective
-To build a single-interface system where specialized agents collaborate using a **Hybrid Inference Pipeline**:
-- **Privacy-First:** Local processing of sensitive symptoms and medical history.
-- **Intelligent Routing:** High-level task coordination via cloud-based reasoning.
-- **Real-time Support:** Proactive reminders and caregiver alerts.
+## Architecture & PHI Boundary
+
+```
+React SPA (frontend/) ──▶ FastAPI Backend (backend/)
+                              │
+                              ├──▶ PrivacyFilter (De-identification & PHI Scan)
+                              │         │
+                              │         ▼
+                              │    Groq Cloud Coordinator (Reasoning Traces, no PHI)
+                              │
+                              ├──▶ Async TaskQueue & Workers
+                              │         │
+                              │         ▼
+                              │    Local Ollama + MedGemma 4B (Symptom, Vitals, History + PHI)
+                              │
+                              └──▶ Risk PolicyEngine ──▶ CaregiverNotifier (Gmail SMTP / SendGrid / Twilio / FCM)
+```
+
+### Core Components
+- **Cloud Coordinator (`GroqCoordinator`)**: Generates de-identified reasoning instructions via the Groq API (`GROQ_MODEL`). Raw PHI is stripped and validated before any cloud call.
+- **Local Medical Agents (`MedicalAnalyzer`, `HistorySummarizer`)**: Execute reasoning traces locally against full patient context via Ollama (`medgemma:4b`).
+- **Caregiver Alerts (`PolicyEngine` + `CaregiverNotifier`)**: Evaluates clinical risk rules and dispatches de-identified alerts with retry, exponential backoff, circuit breakers, and dead-letter queue recovery.
+- **Persistence & Security**: MongoDB (via `AsyncMongoClient` abstraction), JWT auth + RBAC, field-level Fernet encryption, rate limiting, security headers, and audit logging.
+- **Frontend (`frontend/`)**: React + Vite + Recharts SPA with patient, doctor, and admin portals, vitals logging, multi-agent chat (with offline/timeout fallback), medical record summaries, alert center, and SOS modal.
 
 ---
 
-## System Architecture & Agent Roles
+## Project Layout
 
-The system utilizes a split-brain approach to balance performance on local hardware (RTX 3070 Ti) with cloud intelligence.
-
-### Cloud Agents (Gemini 1.5 Flash)
-- **LLM Coordinator Agent:** The central router that determines user intent and delegates tasks.
-- **Caregiver Notification Agent:** Logic-heavy agent that manages emergency alerts and communication.
-
-### Local Agents (MedGemma 4B via Ollama)
-- **Medical Analyzer Agent:** Performs clinical entity extraction and symptom analysis locally to ensure patient data never leaves the device.
-- **History Summarizer:** Processes long-term patient logs to identify health trends without cloud exposure.
+```
+AI_Medical_Multi_Agent/
+├── backend/                 # FastAPI service, async workers, tests
+│   ├── app/
+│   │   ├── api/v1/          # REST endpoints (auth, patients, records, vitals, analysis, alerts, admin, health)
+│   │   ├── core/            # Config, structlog logging, privacy/PHI filter, JWT security, encryption, tracing
+│   │   ├── db/              # AsyncMongoClient & domain repositories
+│   │   ├── models/          # Pydantic schemas
+│   │   ├── services/        # Groq coordinator, Ollama local agents, policy engine, notifications, queue
+│   │   └── workers/         # Background analysis & summarization workers
+│   ├── docs/                # Backend setup & architecture guides
+│   └── tests/               # Unit, integration, security, privacy, chaos, and performance tests
+├── frontend/                # React + Vite SPA
+├── docs/                    # Compliance/security docs, archived phase plans, and academic report
+├── docker-compose.yml       # Full-stack local container orchestration
+└── AGENTS.md                # Contributor & repository conventions
+```
 
 ---
 
-## Technologies Used
-- **LLMs:** Gemini 1.5 Flash (API) & MedGemma 4B (Local via Ollama).
-- **Backend:** FastAPI (Python) with asynchronous task handling.
-- **Database:** MongoDB with Motor (Async driver).
-- **Optimization:** Q4_K_M Quantization for local inference on 8GB VRAM.
+## Quick Start
+
+### Option A: Local Development
+
+1. **Backend** (see [backend/docs/setup.md](backend/docs/setup.md) for full details):
+   ```bash
+   cd backend
+   python -m venv .venv
+   .venv\Scripts\activate          # Windows (or source .venv/bin/activate on macOS/Linux)
+   pip install -r requirements.txt
+   cp .env.example .env            # Set GROQ_API_KEY, MONGODB_URI, OLLAMA_BASE_URL
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+
+2. **Local LLM (Ollama)**:
+   ```bash
+   ollama pull medgemma:4b
+   python backend/test_medgemma.py
+   ```
+
+3. **Frontend**:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+### Option B: Docker Compose
+
+```bash
+docker compose up --build
+```
+- Frontend: `http://localhost:3000`
+- Backend API & OpenAPI docs: `http://localhost:8000/docs`
 
 ---
 
-## Environment Setup
- 
-1. Create your local env file from the template:
- 	- `cp .env.example .env` (Linux/macOS)
- 	- `copy .env.example .env` (Windows CMD)
- 	- `Copy-Item .env.example .env` (PowerShell)
- 2. Fill in `GEMINI_API_KEY` from Google AI Studio.
- 3. Fill in `MONGODB_URI` from your MongoDB Atlas connection string.
- 4. Make sure Ollama is running locally at `http://localhost:11434` and the model in `OLLAMA_MODEL` is pulled.
- 
- Minimum required values to run this stack:
- - `GEMINI_API_KEY`
- - `MONGODB_URI`
- - `OLLAMA_BASE_URL`
- - `OLLAMA_MODEL`
- 
- ---
- 
- ## Local Model Testing
- - Test MedGemma 4B integration: `python backend/test_medgemma.py`
- - This verifies Ollama connectivity and model responsiveness
- 
- ---
- 
- ## Implementation Progress
- - [ ] Multi-agent architecture finalized.
- - [ ] Local MedGemma 4B integration (Ollama).
- - [ ] Pydantic data schemas for Patients & Medications.
- - [ ] Hybrid routing logic (Gemini Coordinator <-> MedGemma).
- - [ ] UI & Frontend integration.
- 
- ---
- 
- ## Future Enhancements
- - Voice-based interaction
- - Emergency alert system
- - Wearable device integration
- - Multilingual support
- 
- ---
- 
- ## Team
- - Kusheen Dhar   
- - Rida Fatima
- - Samim Kausar
- - Pawan T Singh
- 
- ---
- 
- ## License
- Academic coursework project - Developed at Nitte Meenakshi Institute of Technology.
+## Verification & Testing
+
+```bash
+# Backend
+cd backend
+pytest -q
+flake8 app --max-line-length=120 --extend-ignore=E203,W503
+black --check app tests
+mypy app --ignore-missing-imports
+
+# Frontend
+cd frontend
+npm run lint
+npm run build
+```
+
+---
+
+## Team
+- Kusheen Dhar
+- Rida Fatima
+- Samim Kausar
+- Pawan T Singh
+
+## License
+Academic coursework project — Developed at Nitte Meenakshi Institute of Technology.

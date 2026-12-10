@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 import structlog
-from bson import ObjectId
 
 from app.db.client import AsyncMongoClient
 from app.models.audit_log import AuditAction
@@ -135,10 +134,7 @@ class AuditRepository:
 
         total = await self._collection.count_documents(filter_query)
         cursor = (
-            self._collection.find(filter_query)
-            .sort("timestamp", -1)
-            .skip(skip)
-            .limit(page_size)
+            self._collection.find(filter_query).sort("timestamp", -1).skip(skip).limit(page_size)
         )
         items = await cursor.to_list(length=page_size)
 

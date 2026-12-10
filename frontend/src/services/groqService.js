@@ -48,10 +48,11 @@ function buildUserMessage(agentKey, userMessage, userData) {
 }
 
 /**
- * Get a response from Groq API for the given agent and user message.
- * Falls back to a random mock response if the API key is absent or the call fails.
+ * Offline/demo fallback client calling Groq directly from the browser when the
+ * backend analysis pipeline is unavailable. Note: VITE_GROQ_API_KEY is bundled
+ * client-side and should only be used for local/demo setups.
  *
- * @param {string} agentKey - One of AGENT_KEYS from mockData
+ * @param {string} agentKey - One of AGENT_KEYS from constants/theme
  * @param {string} userMessage - The user's raw message text
  * @param {object|null} userData - Optional patient context (name, age, conditions)
  * @returns {Promise<string>} AI response text

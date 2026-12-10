@@ -13,15 +13,17 @@ multi-server deployments.  The ``TaskQueue`` interface stays the same.
 """
 
 import asyncio
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+import heapq
+from typing import Any, Iterable, cast
 
 import structlog
 from bson import ObjectId
 
 from app.db.client import AsyncMongoClient
-from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskStatus, TaskType
+from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskStatus
 
 logger = structlog.get_logger(__name__)
 
@@ -50,7 +52,36 @@ class TaskQueue:
 
     def __init__(self, db_client: AsyncMongoClient) -> None:
         self._db_client = db_client
-        self._queue: asyncio.PriorityQueue[_PriorityItem] = asyncio.PriorityQueue()
+        self._type_queues: dict[str, list[_PriorityItem]] = defaultdict(list)
+        self._condition: asyncio.Condition | None = None
+
+    def _get_condition(self) -> asyncio.Condition:
+        if self._condition is None:
+            self._condition = asyncio.Condition()
+        return self._condition
+
+    async def _push_item(self, item: _PriorityItem) -> None:
+        cond = self._get_condition()
+        async with cond:
+            heapq.heappush(self._type_queues[item.task_type], item)
+            cond.notify_all()
+
+    def _has_matching(self, task_types: Iterable[str] | None) -> bool:
+        keys = list(task_types) if task_types is not None else list(self._type_queues.keys())
+        return any(bool(self._type_queues.get(key)) for key in keys)
+
+    def _pop_matching(self, task_types: Iterable[str] | None) -> _PriorityItem | None:
+        keys = list(task_types) if task_types is not None else list(self._type_queues.keys())
+        best_key: str | None = None
+        best_item: _PriorityItem | None = None
+        for key in keys:
+            heap = self._type_queues.get(key)
+            if heap and (best_item is None or heap[0] < best_item):
+                best_item = heap[0]
+                best_key = key
+        if best_key is None:
+            return None
+        return heapq.heappop(self._type_queues[best_key])
 
     @property
     def _collection(self) -> Any:
@@ -94,7 +125,7 @@ class TaskQueue:
             task_id=task_id,
             task_type=task.task_type.value,
         )
-        await self._queue.put(item)
+        await self._push_item(item)
 
         await logger.ainfo(
             "task_enqueued",
@@ -106,20 +137,37 @@ class TaskQueue:
 
     # ── Dequeue ──────────────────────────────────────────────────────────
 
-    async def dequeue(self, timeout: float = 1.0) -> dict[str, Any] | None:
-        """Pop the highest-priority task from the queue.
+    async def dequeue(
+        self,
+        timeout: float = 1.0,
+        task_types: set[str] | tuple[str, ...] | None = None,
+    ) -> dict[str, Any] | None:
+        """Pop the highest-priority matching task from the queue.
 
         Updates the task status to ``processing`` in MongoDB.
 
         Args:
             timeout: Seconds to wait for a task before returning None.
+            task_types: Optional task_type filter so specialized workers only
+                claim tasks they handle.
 
         Returns:
             The task document dict, or None if the queue is empty.
         """
+        cond = self._get_condition()
+        item: _PriorityItem | None = None
         try:
-            item = await asyncio.wait_for(self._queue.get(), timeout=timeout)
+            async with cond:
+                if not self._has_matching(task_types):
+                    await asyncio.wait_for(
+                        cond.wait_for(lambda: self._has_matching(task_types)),
+                        timeout=timeout,
+                    )
+                item = self._pop_matching(task_types)
         except asyncio.TimeoutError:
+            return None
+
+        if item is None:
             return None
 
         # Mark as processing in DB
@@ -140,7 +188,7 @@ class TaskQueue:
             task_id=item.task_id,
             task_type=item.task_type,
         )
-        return doc
+        return cast(dict[str, Any], doc)
 
     # ── Mark Done ────────────────────────────────────────────────────────
 
@@ -191,7 +239,9 @@ class TaskQueue:
             return False
 
         retries = doc.get("retries", 0) + 1
-        effective_max = max_retries if max_retries is not None else doc.get("max_retries", self.MAX_RETRIES)
+        effective_max = (
+            max_retries if max_retries is not None else doc.get("max_retries", self.MAX_RETRIES)
+        )
 
         if retries >= effective_max:
             # Move to dead-letter queue
@@ -234,7 +284,7 @@ class TaskQueue:
             task_id=task_id,
             task_type=doc["task_type"],
         )
-        await self._queue.put(item)
+        await self._push_item(item)
 
         await logger.ainfo(
             "task_requeued",
@@ -257,7 +307,9 @@ class TaskQueue:
         """
         if not ObjectId.is_valid(task_id):
             return None
-        return await self._collection.find_one({"_id": ObjectId(task_id)})
+        return cast(
+            dict[str, Any] | None, await self._collection.find_one({"_id": ObjectId(task_id)})
+        )
 
     # ── Recovery ─────────────────────────────────────────────────────────
 
@@ -287,7 +339,7 @@ class TaskQueue:
                 task_id=task_id,
                 task_type=doc["task_type"],
             )
-            await self._queue.put(item)
+            await self._push_item(item)
             recovered += 1
 
         if recovered > 0:
@@ -299,4 +351,4 @@ class TaskQueue:
     @property
     def pending_count(self) -> int:
         """Return the number of tasks in the in-memory queue."""
-        return self._queue.qsize()
+        return sum(len(q) for q in self._type_queues.values())

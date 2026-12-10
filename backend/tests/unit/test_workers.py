@@ -42,12 +42,14 @@ def mock_coordinator() -> MagicMock:
     from app.services.coordinator.groq_coordinator import GroqCoordinator
 
     coordinator = MagicMock(spec=GroqCoordinator)
-    coordinator.generate_reasoning_trace = AsyncMock(return_value={
-        "task_type": "symptom_analysis",
-        "instructions": "Analyze cardiovascular symptoms.",
-        "allowed_data_classes": ["vitals", "symptoms"],
-        "origin": "groq_coordinator",
-    })
+    coordinator.generate_reasoning_trace = AsyncMock(
+        return_value={
+            "task_type": "symptom_analysis",
+            "instructions": "Analyze cardiovascular symptoms.",
+            "allowed_data_classes": ["vitals", "symptoms"],
+            "origin": "groq_coordinator",
+        }
+    )
     return coordinator
 
 
@@ -56,12 +58,14 @@ def mock_analyzer() -> MagicMock:
     from app.services.local_agents.medical_analyzer import MedicalAnalyzer
 
     analyzer = MagicMock(spec=MedicalAnalyzer)
-    analyzer.analyze = AsyncMock(return_value=AnalysisResult(
-        entities={"chest_pain": "acute"},
-        risk_level="high",
-        recommendations=["ECG"],
-        analysis_text="Elevated cardiac risk detected.",
-    ))
+    analyzer.analyze = AsyncMock(
+        return_value=AnalysisResult(
+            entities={"chest_pain": "acute"},
+            risk_level="high",
+            recommendations=["ECG"],
+            analysis_text="Elevated cardiac risk detected.",
+        )
+    )
     return analyzer
 
 
@@ -70,12 +74,14 @@ def mock_summarizer() -> MagicMock:
     from app.services.local_agents.history_summarizer import HistorySummarizer
 
     summarizer = MagicMock(spec=HistorySummarizer)
-    summarizer.summarize = AsyncMock(return_value=TimelineSummary(
-        key_events=[{"date": "2025-09-01", "event": "Cardiac symptoms"}],
-        patterns=["Escalating risk"],
-        clinical_context="Progressive cardiovascular issues.",
-        record_count=5,
-    ))
+    summarizer.summarize = AsyncMock(
+        return_value=TimelineSummary(
+            key_events=[{"date": "2025-09-01", "event": "Cardiac symptoms"}],
+            patterns=["Escalating risk"],
+            clinical_context="Progressive cardiovascular issues.",
+            record_count=5,
+        )
+    )
     return summarizer
 
 
@@ -84,15 +90,17 @@ def mock_patient_repo() -> MagicMock:
     from app.db.repositories.patient_repository import PatientRepository
 
     repo = MagicMock(spec=PatientRepository)
-    repo.get_by_id = AsyncMock(return_value={
-        "_id": ObjectId(),
-        "name": "John Doe",
-        "dob": "1985-03-15",
-        "sex": "M",
-        "conditions": ["diabetes"],
-        "medications": ["metformin"],
-        "allergies": [],
-    })
+    repo.get_by_id = AsyncMock(
+        return_value={
+            "_id": ObjectId(),
+            "name": "John Doe",
+            "dob": "1985-03-15",
+            "sex": "M",
+            "conditions": ["diabetes"],
+            "medications": ["metformin"],
+            "allergies": [],
+        }
+    )
     return repo
 
 
@@ -101,13 +109,15 @@ def mock_record_repo() -> MagicMock:
     from app.db.repositories.medical_record_repository import MedicalRecordRepository
 
     repo = MagicMock(spec=MedicalRecordRepository)
-    repo.list_by_patient_id = AsyncMock(return_value={
-        "items": [{"_id": ObjectId(), "symptoms": "chest pain"}],
-        "total": 1,
-        "page": 1,
-        "page_size": 1,
-        "pages": 1,
-    })
+    repo.list_by_patient_id = AsyncMock(
+        return_value={
+            "items": [{"_id": ObjectId(), "symptoms": "chest pain"}],
+            "total": 1,
+            "page": 1,
+            "page_size": 1,
+            "pages": 1,
+        }
+    )
     repo.update = AsyncMock()
     return repo
 
@@ -128,7 +138,13 @@ class TestAnalysisWorker:
     """Tests for the symptom analysis worker."""
 
     def _make_worker(
-        self, queue, coordinator, analyzer, patient_repo, record_repo, trace_repo,
+        self,
+        queue,
+        coordinator,
+        analyzer,
+        patient_repo,
+        record_repo,
+        trace_repo,
     ) -> AnalysisWorker:
         return AnalysisWorker(
             worker_id="test-analysis-0",
@@ -142,12 +158,21 @@ class TestAnalysisWorker:
 
     @pytest.mark.asyncio
     async def test_process_task_success(
-        self, mock_queue, mock_coordinator, mock_analyzer,
-        mock_patient_repo, mock_record_repo, mock_trace_repo,
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_analyzer,
+        mock_patient_repo,
+        mock_record_repo,
+        mock_trace_repo,
     ) -> None:
         worker = self._make_worker(
-            mock_queue, mock_coordinator, mock_analyzer,
-            mock_patient_repo, mock_record_repo, mock_trace_repo,
+            mock_queue,
+            mock_coordinator,
+            mock_analyzer,
+            mock_patient_repo,
+            mock_record_repo,
+            mock_trace_repo,
         )
 
         task_doc = {
@@ -170,12 +195,21 @@ class TestAnalysisWorker:
 
     @pytest.mark.asyncio
     async def test_process_task_failure_retries(
-        self, mock_queue, mock_coordinator, mock_analyzer,
-        mock_patient_repo, mock_record_repo, mock_trace_repo,
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_analyzer,
+        mock_patient_repo,
+        mock_record_repo,
+        mock_trace_repo,
     ) -> None:
         worker = self._make_worker(
-            mock_queue, mock_coordinator, mock_analyzer,
-            mock_patient_repo, mock_record_repo, mock_trace_repo,
+            mock_queue,
+            mock_coordinator,
+            mock_analyzer,
+            mock_patient_repo,
+            mock_record_repo,
+            mock_trace_repo,
         )
 
         # Make coordinator fail
@@ -197,13 +231,22 @@ class TestAnalysisWorker:
 
     @pytest.mark.asyncio
     async def test_worker_stop_flag(
-        self, mock_queue, mock_coordinator, mock_analyzer,
-        mock_patient_repo, mock_record_repo, mock_trace_repo,
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_analyzer,
+        mock_patient_repo,
+        mock_record_repo,
+        mock_trace_repo,
     ) -> None:
         """Verify stop() sets running flag to False."""
         worker = self._make_worker(
-            mock_queue, mock_coordinator, mock_analyzer,
-            mock_patient_repo, mock_record_repo, mock_trace_repo,
+            mock_queue,
+            mock_coordinator,
+            mock_analyzer,
+            mock_patient_repo,
+            mock_record_repo,
+            mock_trace_repo,
         )
 
         # Worker starts with _running = False
@@ -215,8 +258,13 @@ class TestAnalysisWorker:
 
     @pytest.mark.asyncio
     async def test_process_task_not_called_for_wrong_type(
-        self, mock_queue, mock_coordinator, mock_analyzer,
-        mock_patient_repo, mock_record_repo, mock_trace_repo,
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_analyzer,
+        mock_patient_repo,
+        mock_record_repo,
+        mock_trace_repo,
     ) -> None:
         """Verify _process_task is NOT the entry path for wrong task types.
 
@@ -226,8 +274,12 @@ class TestAnalysisWorker:
         tasks.
         """
         worker = self._make_worker(
-            mock_queue, mock_coordinator, mock_analyzer,
-            mock_patient_repo, mock_record_repo, mock_trace_repo,
+            mock_queue,
+            mock_coordinator,
+            mock_analyzer,
+            mock_patient_repo,
+            mock_record_repo,
+            mock_trace_repo,
         )
 
         # Process a correct task type — should call coordinator
@@ -249,7 +301,12 @@ class TestSummarizationWorker:
     """Tests for the history summarization worker."""
 
     def _make_worker(
-        self, queue, coordinator, summarizer, patient_repo, trace_repo,
+        self,
+        queue,
+        coordinator,
+        summarizer,
+        patient_repo,
+        trace_repo,
     ) -> SummarizationWorker:
         return SummarizationWorker(
             worker_id="test-summary-0",
@@ -262,12 +319,19 @@ class TestSummarizationWorker:
 
     @pytest.mark.asyncio
     async def test_process_task_success(
-        self, mock_queue, mock_coordinator, mock_summarizer,
-        mock_patient_repo, mock_trace_repo,
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_summarizer,
+        mock_patient_repo,
+        mock_trace_repo,
     ) -> None:
         worker = self._make_worker(
-            mock_queue, mock_coordinator, mock_summarizer,
-            mock_patient_repo, mock_trace_repo,
+            mock_queue,
+            mock_coordinator,
+            mock_summarizer,
+            mock_patient_repo,
+            mock_trace_repo,
         )
 
         task_doc = {
@@ -288,21 +352,30 @@ class TestSummarizationWorker:
 
     @pytest.mark.asyncio
     async def test_process_task_failure(
-        self, mock_queue, mock_coordinator, mock_summarizer,
-        mock_patient_repo, mock_trace_repo,
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_summarizer,
+        mock_patient_repo,
+        mock_trace_repo,
     ) -> None:
         worker = self._make_worker(
-            mock_queue, mock_coordinator, mock_summarizer,
-            mock_patient_repo, mock_trace_repo,
+            mock_queue,
+            mock_coordinator,
+            mock_summarizer,
+            mock_patient_repo,
+            mock_trace_repo,
         )
 
         mock_summarizer.summarize.side_effect = Exception("Insufficient data")
-        mock_coordinator.generate_reasoning_trace = AsyncMock(return_value={
-            "task_type": "history_summarization",
-            "instructions": "Summarize history.",
-            "allowed_data_classes": [],
-            "origin": "groq_coordinator",
-        })
+        mock_coordinator.generate_reasoning_trace = AsyncMock(
+            return_value={
+                "task_type": "history_summarization",
+                "instructions": "Summarize history.",
+                "allowed_data_classes": [],
+                "origin": "groq_coordinator",
+            }
+        )
         mock_trace_repo.create_trace = AsyncMock(return_value={"_id": ObjectId()})
 
         task_doc = {

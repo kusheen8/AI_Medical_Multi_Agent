@@ -184,6 +184,7 @@ Task: Generate step-by-step instructions for a local medical analyzer to:
 Remember: Output ONLY the JSON reasoning trace. No patient identifiers.
 """
 
+
 def format_vitals_analysis_prompt(context: dict) -> tuple[str, str]:
     """Format the vitals analysis prompt with de-identified context."""
     user_prompt = VITALS_ANALYSIS_USER_PROMPT.format(

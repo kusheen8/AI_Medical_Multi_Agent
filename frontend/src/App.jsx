@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import './App.css';
-import { AppProvider, AppContext } from './context/AppContext';
+import { AppProvider } from './context/AppContext';
+import { AppContext } from './context/AppContextDef';
 import MainLayout from './components/Layout/MainLayout';
 import Login from './components/Views/Login';
 

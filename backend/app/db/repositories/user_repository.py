@@ -6,10 +6,9 @@ Extends BaseRepository with user-specific operations:
 - create_user: Insert with password hashing
 """
 
-from typing import Any
+from typing import Any, cast
 
 import structlog
-from bson import ObjectId
 
 from app.db.client import AsyncMongoClient
 from app.db.repositories import BaseRepository
@@ -32,8 +31,8 @@ class UserRepository(BaseRepository):
         Returns:
             The user document dict, or None if not found.
         """
-        return await self._collection.find_one(
-            {"email": email.lower()}
+        return cast(
+            dict[str, Any] | None, await self._collection.find_one({"email": email.lower()})
         )
 
     async def create_user(self, user_data: dict[str, Any]) -> dict[str, Any]:

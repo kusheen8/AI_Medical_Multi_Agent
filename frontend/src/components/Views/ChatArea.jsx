@@ -1,6 +1,7 @@
 import React, { useContext, useState, useRef, useEffect, useCallback } from "react";
-import { AppContext } from "../../context/AppContext";
-import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, AGENT_RESPONSES, COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, COLORS } from "../../constants/theme";
+import { AGENT_RESPONSES } from "../../data/mockData";
 import { getGroqResponse } from "../../services/groqService";
 import { analysisApi } from "../../services/apiService";
 

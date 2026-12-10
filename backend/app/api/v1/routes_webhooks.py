@@ -10,10 +10,9 @@ Receives delivery status callbacks from external providers:
 import hashlib
 import hmac
 from datetime import datetime, timezone
-from typing import Any
 
 import structlog
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, Request, status
 from pydantic import BaseModel, Field
 
 from app.api.v1.dependencies import get_alert_repository

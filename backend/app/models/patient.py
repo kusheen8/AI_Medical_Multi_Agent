@@ -145,7 +145,9 @@ class PatientInDB(TimestampMixin):
 class PatientResponse(BaseModel):
     """API response schema for patient data."""
 
-    id: str = Field(description="Patient ID.", json_schema_extra={"example": "507f1f77bcf86cd799439011"})
+    id: str = Field(
+        description="Patient ID.", json_schema_extra={"example": "507f1f77bcf86cd799439011"}
+    )
     name: str = Field(json_schema_extra={"example": "John Doe"})
     dob: date = Field(json_schema_extra={"example": "1985-03-15"})
     sex: Sex = Field(json_schema_extra={"example": "M"})

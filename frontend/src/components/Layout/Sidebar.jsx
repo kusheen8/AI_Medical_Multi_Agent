@@ -1,7 +1,7 @@
 import React, { useContext } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AppContext } from "../../context/AppContext";
-import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, COLORS } from "../../constants/theme";
 
 export default function Sidebar() {
   const { T, activeAgent, setActiveAgent, agentStatus, sidebarOpen, setSidebarOpen, userData, userRole, backendOnline, logoutUser } = useContext(AppContext);

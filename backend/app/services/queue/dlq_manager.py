@@ -6,7 +6,7 @@ separate MongoDB collection for admin inspection and manual re-queuing.
 """
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 import structlog
 from bson import ObjectId
@@ -110,10 +110,7 @@ class DLQManager:
 
         total = await self._collection.count_documents(filter_query)
         cursor = (
-            self._collection.find(filter_query)
-            .sort("created_at", -1)
-            .skip(skip)
-            .limit(page_size)
+            self._collection.find(filter_query).sort("created_at", -1).skip(skip).limit(page_size)
         )
         items = await cursor.to_list(length=page_size)
 
@@ -138,7 +135,9 @@ class DLQManager:
         """
         if not ObjectId.is_valid(dlq_id):
             return None
-        return await self._collection.find_one({"_id": ObjectId(dlq_id)})
+        return cast(
+            dict[str, Any] | None, await self._collection.find_one({"_id": ObjectId(dlq_id)})
+        )
 
     async def mark_retried(self, dlq_id: str) -> bool:
         """Mark a DLQ entry as retried.
@@ -195,4 +194,4 @@ class DLQManager:
         Returns:
             Number of matching entries.
         """
-        return await self._collection.count_documents({"status": status})
+        return int(await self._collection.count_documents({"status": status}))

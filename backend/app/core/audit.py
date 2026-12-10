@@ -38,9 +38,7 @@ _METHOD_TO_ACTION = {
 }
 
 # Pattern to extract resource ID from paths like /api/v1/patients/{id}
-_RESOURCE_ID_PATTERN = re.compile(
-    r"^/api/v1/(patients|records)/([a-f0-9]{24})(?:/.*)?$"
-)
+_RESOURCE_ID_PATTERN = re.compile(r"^/api/v1/(patients|records)/([a-f0-9]{24})(?:/.*)?$")
 
 
 class AuditMiddleware(BaseHTTPMiddleware):
@@ -50,9 +48,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
     Runs AFTER the request is processed (so we know the status code).
     """
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
 
         # Only audit matching paths
@@ -103,6 +99,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
         if auth_header.startswith("Bearer "):
             try:
                 from app.core.security import decode_token
+
                 token_str = auth_header.removeprefix("Bearer ").strip()
                 payload = decode_token(token_str)
                 user_id = payload.sub

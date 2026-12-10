@@ -40,7 +40,7 @@ def hash_password(password: str) -> str:
     Returns:
         The bcrypt hash string.
     """
-    return _pwd_context.hash(password)
+    return str(_pwd_context.hash(password))
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -53,7 +53,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     Returns:
         True if the password matches.
     """
-    return _pwd_context.verify(plain_password, hashed_password)
+    return bool(_pwd_context.verify(plain_password, hashed_password))
 
 
 def create_access_token(
@@ -88,7 +88,7 @@ def create_access_token(
         "token_type": "access",
     }
 
-    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return str(jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM))
 
 
 def create_refresh_token(
@@ -117,7 +117,7 @@ def create_refresh_token(
         "token_type": "refresh",
     }
 
-    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return str(jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM))
 
 
 def decode_token(token: str) -> TokenPayload:
@@ -163,11 +163,13 @@ async def revoke_token(jti: str, exp: int, db_client: Any) -> None:
         db_client: AsyncMongoClient instance.
     """
     collection = db_client.get_collection("token_blacklist")
-    await collection.insert_one({
-        "jti": jti,
-        "revoked_at": datetime.now(timezone.utc),
-        "expires_at": datetime.fromtimestamp(exp, tz=timezone.utc),
-    })
+    await collection.insert_one(
+        {
+            "jti": jti,
+            "revoked_at": datetime.now(timezone.utc),
+            "expires_at": datetime.fromtimestamp(exp, tz=timezone.utc),
+        }
+    )
     await logger.ainfo("token_revoked", jti=jti)
 
 

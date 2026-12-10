@@ -63,9 +63,7 @@ class TestAsyncMongoClient:
         client = AsyncMongoClient(settings)
 
         mock_motor = MagicMock()
-        mock_motor.admin.command = AsyncMock(
-            side_effect=ConnectionFailure("Connection refused")
-        )
+        mock_motor.admin.command = AsyncMock(side_effect=ConnectionFailure("Connection refused"))
 
         with patch("app.db.client.AsyncIOMotorClient", return_value=mock_motor):
             with pytest.raises(ConnectionFailure):

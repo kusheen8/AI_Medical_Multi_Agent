@@ -61,9 +61,7 @@ class TestRandomFailures:
                 "channels": ["sms"],
                 "status": "pending",
             }
-            receipts = await notifier.dispatch(
-                alert_doc, {"age": 60, "risk_tier": "critical"}
-            )
+            receipts = await notifier.dispatch(alert_doc, {"age": 60, "risk_tier": "critical"})
             # Every dispatch should return receipts (success or failure)
             assert len(receipts) == 1
 
@@ -149,9 +147,7 @@ class TestLoadPerformance:
 
             async def dispatch_and_record(doc=alert_doc):
                 t0 = time.monotonic()
-                receipts = await notifier.dispatch(
-                    doc, {"age": 50, "risk_tier": doc["severity"]}
-                )
+                receipts = await notifier.dispatch(doc, {"age": 50, "risk_tier": doc["severity"]})
                 latency = (time.monotonic() - t0) * 1000
                 metrics.record_alert_created(doc["severity"])
                 for r in receipts:
@@ -182,9 +178,7 @@ class TestLoadPerformance:
     @pytest.mark.asyncio
     async def test_retry_handler_under_load(self):
         """Test retry handler with 50 concurrent operations."""
-        handler = NotificationRetryHandler(
-            max_attempts=2, base_delay=0.001
-        )
+        handler = NotificationRetryHandler(max_attempts=2, base_delay=0.001)
 
         succeed_count = 0
         fail_count = 0
@@ -197,10 +191,7 @@ class TestLoadPerformance:
             succeed_count += 1
             return "ok"
 
-        tasks = [
-            handler.execute_with_retry(mostly_works, item_id=f"load-{i}")
-            for i in range(50)
-        ]
+        tasks = [handler.execute_with_retry(mostly_works, item_id=f"load-{i}") for i in range(50)]
 
         results = await asyncio.gather(*tasks)
         success = sum(1 for r in results if r.success)

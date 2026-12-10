@@ -1,10 +1,10 @@
 import React, { useContext, useState, useEffect } from "react";
-import { AppContext } from "../../context/AppContext";
-import { COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { COLORS } from "../../constants/theme";
 import { patientsApi } from "../../services/apiService";
 
 export default function Profile() {
-  const { userData, setUserData, backendOnline, userRole } = useContext(AppContext);
+  const { userData, setUserData, backendOnline } = useContext(AppContext);
 
   const [formData, setFormData] = useState({
     name: userData.name || "",

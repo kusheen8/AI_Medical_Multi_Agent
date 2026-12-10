@@ -2,7 +2,7 @@
 PHI boundary enforcement utilities.
 
 Provides de-identification, PHI scanning, and redaction to prevent
-Protected Health Information from leaking to cloud APIs (Gemini).
+Protected Health Information from leaking to cloud APIs (Groq).
 
 Components:
 - ``DeIdentifier``: Converts patient records to de-identified metadata
@@ -20,7 +20,7 @@ Usage::
 """
 
 import re
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 import structlog
@@ -47,10 +47,13 @@ _PHI_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # Email addresses
     ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")),
     # Dates of birth (various formats)
-    ("dob", re.compile(
-        r"\b(?:0[1-9]|1[0-2])[/-](?:0[1-9]|[12]\d|3[01])[/-](?:19|20)\d{2}\b"  # MM/DD/YYYY
-        r"|\b(?:19|20)\d{2}[/-](?:0[1-9]|1[0-2])[/-](?:0[1-9]|[12]\d|3[01])\b"  # YYYY-MM-DD
-    )),
+    (
+        "dob",
+        re.compile(
+            r"\b(?:0[1-9]|1[0-2])[/-](?:0[1-9]|[12]\d|3[01])[/-](?:19|20)\d{2}\b"  # MM/DD/YYYY
+            r"|\b(?:19|20)\d{2}[/-](?:0[1-9]|1[0-2])[/-](?:0[1-9]|[12]\d|3[01])\b"  # YYYY-MM-DD
+        ),
+    ),
     # Medical Record Numbers (MRN) — common patterns
     ("mrn", re.compile(r"\bMRN[:\s#]?\s*\d{4,12}\b", re.IGNORECASE)),
     # US ZIP codes (5-digit or 5+4)
@@ -63,30 +66,72 @@ _PHI_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _NAME_PATTERN = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)?\b")
 
 # Common non-name capitalized phrases to exclude from name detection
-_NAME_EXCLUSIONS = frozenset({
-    # Geography
-    "United States", "New York", "Los Angeles", "San Francisco",
-    # Medical facilities
-    "Medical Center", "General Hospital", "Health System",
-    # Clinical terms
-    "Blood Pressure", "Heart Rate", "Body Mass", "White Blood",
-    "Red Blood", "Emergency Room", "Intensive Care",
-    "Primary Care", "Follow Up", "Side Effect", "Risk Level",
-    "High Risk", "Low Risk", "Medium Risk", "Critical Risk",
-    "Risk Factor", "Drug Interaction", "Adverse Event",
-    # Prompt template phrases (used in coordinator prompts)
-    "Patient Profile", "Age bracket", "Symptom Information",
-    "Task Type", "Date Range", "Output JSON", "Step by",
-    "Generate Step", "Clinical Recommendations", "Clinical Risk",
-    "Condition Categories", "Medication Count", "Known Allergies",
-    "No Patient", "No patient", "Reasoning Trace", "Reasoning Instructions",
-    "Clinical Context", "Patient Context",
-    "Assess Risk", "Risk Assessment", "Cardiovascular Risk",
-    "Cardiac Distress", "Medical Record", "Medical History",
-    "Symptom Categories", "Focus Areas", "Temporal Patterns",
-    "Timeline Summary", "Key Events", "Pattern Detection",
-    "Structured Analysis", "Narrative Clinical",
-})
+_NAME_EXCLUSIONS = frozenset(
+    {
+        # Geography
+        "United States",
+        "New York",
+        "Los Angeles",
+        "San Francisco",
+        # Medical facilities
+        "Medical Center",
+        "General Hospital",
+        "Health System",
+        # Clinical terms
+        "Blood Pressure",
+        "Heart Rate",
+        "Body Mass",
+        "White Blood",
+        "Red Blood",
+        "Emergency Room",
+        "Intensive Care",
+        "Primary Care",
+        "Follow Up",
+        "Side Effect",
+        "Risk Level",
+        "High Risk",
+        "Low Risk",
+        "Medium Risk",
+        "Critical Risk",
+        "Risk Factor",
+        "Drug Interaction",
+        "Adverse Event",
+        # Prompt template phrases (used in coordinator prompts)
+        "Patient Profile",
+        "Age bracket",
+        "Symptom Information",
+        "Task Type",
+        "Date Range",
+        "Output JSON",
+        "Step by",
+        "Generate Step",
+        "Clinical Recommendations",
+        "Clinical Risk",
+        "Condition Categories",
+        "Medication Count",
+        "Known Allergies",
+        "No Patient",
+        "No patient",
+        "Reasoning Trace",
+        "Reasoning Instructions",
+        "Clinical Context",
+        "Patient Context",
+        "Assess Risk",
+        "Risk Assessment",
+        "Cardiovascular Risk",
+        "Cardiac Distress",
+        "Medical Record",
+        "Medical History",
+        "Symptom Categories",
+        "Focus Areas",
+        "Temporal Patterns",
+        "Timeline Summary",
+        "Key Events",
+        "Pattern Detection",
+        "Structured Analysis",
+        "Narrative Clinical",
+    }
+)
 
 
 class PHIScanner:
@@ -109,23 +154,27 @@ class PHIScanner:
 
         for phi_type, pattern in _PHI_PATTERNS:
             for match in pattern.finditer(text):
-                findings.append({
-                    "type": phi_type,
-                    "match": match.group(),
-                    "start": match.start(),
-                    "end": match.end(),
-                })
+                findings.append(
+                    {
+                        "type": phi_type,
+                        "match": match.group(),
+                        "start": match.start(),
+                        "end": match.end(),
+                    }
+                )
 
         # Name detection (with exclusion list)
         for match in _NAME_PATTERN.finditer(text):
             name = match.group()
             if name not in _NAME_EXCLUSIONS:
-                findings.append({
-                    "type": "name",
-                    "match": name,
-                    "start": match.start(),
-                    "end": match.end(),
-                })
+                findings.append(
+                    {
+                        "type": "name",
+                        "match": name,
+                        "start": match.start(),
+                        "end": match.end(),
+                    }
+                )
 
         return findings
 
@@ -157,7 +206,7 @@ class PHIScanner:
         findings.sort(key=lambda f: f["start"], reverse=True)
         result = text
         for finding in findings:
-            result = result[:finding["start"]] + "[REDACTED]" + result[finding["end"]:]
+            result = result[: finding["start"]] + "[REDACTED]" + result[finding["end"] :]
         return result
 
 
@@ -258,28 +307,57 @@ class DeIdentifier:
         """
         symptom_categories: dict[str, list[str]] = {
             "cardiovascular": [
-                "chest pain", "palpitations", "shortness of breath",
-                "edema", "dizziness", "syncope", "irregular heartbeat",
+                "chest pain",
+                "palpitations",
+                "shortness of breath",
+                "edema",
+                "dizziness",
+                "syncope",
+                "irregular heartbeat",
             ],
             "respiratory": [
-                "cough", "wheezing", "dyspnea", "sputum",
-                "hemoptysis", "stridor",
+                "cough",
+                "wheezing",
+                "dyspnea",
+                "sputum",
+                "hemoptysis",
+                "stridor",
             ],
             "neurological": [
-                "headache", "migraine", "numbness", "tingling",
-                "seizure", "tremor", "weakness", "confusion",
+                "headache",
+                "migraine",
+                "numbness",
+                "tingling",
+                "seizure",
+                "tremor",
+                "weakness",
+                "confusion",
             ],
             "gastrointestinal": [
-                "nausea", "vomiting", "diarrhea", "constipation",
-                "abdominal pain", "bloating", "heartburn",
+                "nausea",
+                "vomiting",
+                "diarrhea",
+                "constipation",
+                "abdominal pain",
+                "bloating",
+                "heartburn",
             ],
             "musculoskeletal": [
-                "joint pain", "back pain", "muscle pain", "stiffness",
-                "swelling", "limited mobility",
+                "joint pain",
+                "back pain",
+                "muscle pain",
+                "stiffness",
+                "swelling",
+                "limited mobility",
             ],
             "general": [
-                "fever", "fatigue", "weight loss", "weight gain",
-                "malaise", "chills", "night sweats",
+                "fever",
+                "fatigue",
+                "weight loss",
+                "weight gain",
+                "malaise",
+                "chills",
+                "night sweats",
             ],
         }
 

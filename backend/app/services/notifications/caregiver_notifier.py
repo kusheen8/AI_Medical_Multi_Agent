@@ -72,11 +72,13 @@ class CaregiverNotifier:
                     channel=channel,
                     alert_id=alert_id,
                 )
-                receipts.append(DeliveryReceipt(
-                    channel=channel,
-                    status=AlertStatus.FAILED,
-                    error=f"No provider configured for channel '{channel}'",
-                ))
+                receipts.append(
+                    DeliveryReceipt(
+                        channel=channel,
+                        status=AlertStatus.FAILED,
+                        error=f"No provider configured for channel '{channel}'",
+                    )
+                )
                 continue
 
             recipient = contacts.get(channel, f"default-{channel}-recipient")

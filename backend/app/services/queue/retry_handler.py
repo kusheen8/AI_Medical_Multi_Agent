@@ -12,7 +12,6 @@ Retry schedule (default):
 """
 
 import asyncio
-from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Coroutine
 
@@ -101,7 +100,7 @@ class NotificationRetryHandler:
         Returns:
             Delay in seconds before retrying.
         """
-        delay = self._base_delay * (self._multiplier ** attempt)
+        delay = self._base_delay * (self._multiplier**attempt)
 
         # Rate-limited failures get extra delay
         if failure_type == FailureType.RATE_LIMIT:

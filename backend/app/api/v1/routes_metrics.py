@@ -5,7 +5,7 @@ Exposes system metrics in Prometheus text exposition format for
 monitoring tools (Grafana, Prometheus) to scrape.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
@@ -56,4 +56,4 @@ async def get_metrics_summary(request: Request) -> dict[str, Any]:
     if task_queue:
         collector.set_queue_length(task_queue.pending_count)
 
-    return collector.get_summary()
+    return cast(dict[str, Any], collector.get_summary())

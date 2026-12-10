@@ -6,7 +6,7 @@ MongoDB collection with automatic 24h TTL expiry.
 """
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 import structlog
 
@@ -50,7 +50,7 @@ class IdempotencyRepository:
         if expires_at and expires_at < datetime.now(timezone.utc):
             return None
 
-        return doc
+        return cast(dict[str, Any], doc)
 
     async def store(
         self,
@@ -107,7 +107,7 @@ class IdempotencyRepository:
         """
         now = datetime.now(timezone.utc)
         result = await self._collection.delete_many({"expires_at": {"$lt": now}})
-        count = result.deleted_count
+        count = int(result.deleted_count)
 
         if count > 0:
             await logger.ainfo("idempotency_cleanup", deleted=count)

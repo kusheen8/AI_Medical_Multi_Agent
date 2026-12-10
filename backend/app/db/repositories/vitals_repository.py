@@ -5,7 +5,7 @@ Extends BaseRepository with patient-specific vitals queries, including
 time-series fetching.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from app.db.client import AsyncMongoClient
 from app.db.repositories import BaseRepository
@@ -49,5 +49,5 @@ class VitalsRepository(BaseRepository):
         result = await self.list_by_patient_id(patient_id, page=1, page_size=1)
         items = result.get("items", [])
         if items:
-            return items[0]
+            return cast(dict[str, Any], items[0])
         return None

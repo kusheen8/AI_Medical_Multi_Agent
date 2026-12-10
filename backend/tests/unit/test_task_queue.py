@@ -68,11 +68,11 @@ class TestEnqueue:
 
     @pytest.mark.asyncio
     async def test_enqueue_persists_to_db(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
-        mock_collection.insert_one.return_value = MagicMock(
-            inserted_id=ObjectId()
-        )
+        mock_collection.insert_one.return_value = MagicMock(inserted_id=ObjectId())
 
         task = TaskCreate(
             task_type=TaskType.SYMPTOM_ANALYSIS,
@@ -93,11 +93,11 @@ class TestEnqueue:
 
     @pytest.mark.asyncio
     async def test_enqueue_adds_to_memory_queue(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
-        mock_collection.insert_one.return_value = MagicMock(
-            inserted_id=ObjectId()
-        )
+        mock_collection.insert_one.return_value = MagicMock(inserted_id=ObjectId())
 
         task = TaskCreate(
             task_type=TaskType.SYMPTOM_ANALYSIS,
@@ -110,11 +110,11 @@ class TestEnqueue:
 
     @pytest.mark.asyncio
     async def test_enqueue_with_priority(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
-        mock_collection.insert_one.return_value = MagicMock(
-            inserted_id=ObjectId()
-        )
+        mock_collection.insert_one.return_value = MagicMock(inserted_id=ObjectId())
 
         task = TaskCreate(
             task_type=TaskType.SYMPTOM_ANALYSIS,
@@ -136,14 +136,17 @@ class TestDequeue:
 
     @pytest.mark.asyncio
     async def test_dequeue_returns_none_when_empty(
-        self, task_queue: TaskQueue,
+        self,
+        task_queue: TaskQueue,
     ) -> None:
         result = await task_queue.dequeue(timeout=0.1)
         assert result is None
 
     @pytest.mark.asyncio
     async def test_dequeue_marks_processing_in_db(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         # Enqueue a task first
         task_id = ObjectId()
@@ -173,7 +176,9 @@ class TestDequeue:
 
     @pytest.mark.asyncio
     async def test_dequeue_priority_order(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         """Urgent tasks should be dequeued before normal tasks."""
         id_normal = ObjectId()
@@ -181,21 +186,25 @@ class TestDequeue:
 
         # Insert normal task first
         mock_collection.insert_one.return_value = MagicMock(inserted_id=id_normal)
-        await task_queue.enqueue(TaskCreate(
-            task_type=TaskType.SYMPTOM_ANALYSIS,
-            patient_id=str(ObjectId()),
-            payload={},
-            priority=TaskPriority.NORMAL,
-        ))
+        await task_queue.enqueue(
+            TaskCreate(
+                task_type=TaskType.SYMPTOM_ANALYSIS,
+                patient_id=str(ObjectId()),
+                payload={},
+                priority=TaskPriority.NORMAL,
+            )
+        )
 
         # Insert urgent task second
         mock_collection.insert_one.return_value = MagicMock(inserted_id=id_urgent)
-        await task_queue.enqueue(TaskCreate(
-            task_type=TaskType.SYMPTOM_ANALYSIS,
-            patient_id=str(ObjectId()),
-            payload={},
-            priority=TaskPriority.URGENT,
-        ))
+        await task_queue.enqueue(
+            TaskCreate(
+                task_type=TaskType.SYMPTOM_ANALYSIS,
+                patient_id=str(ObjectId()),
+                payload={},
+                priority=TaskPriority.URGENT,
+            )
+        )
 
         # Dequeue should return urgent task first
         urgent_doc = {"_id": id_urgent, "task_type": "symptom_analysis", "status": "processing"}
@@ -214,7 +223,9 @@ class TestMarkDone:
 
     @pytest.mark.asyncio
     async def test_mark_done_updates_db(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         task_id = str(ObjectId())
         result = {"risk_level": "high", "analysis_text": "Elevated cardiac risk."}
@@ -234,7 +245,9 @@ class TestMarkFailed:
 
     @pytest.mark.asyncio
     async def test_mark_failed_retries(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         task_id = str(ObjectId())
         # Simulate a task with 0 retries (first failure)
@@ -254,7 +267,9 @@ class TestMarkFailed:
 
     @pytest.mark.asyncio
     async def test_mark_failed_dead_letter_after_max_retries(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         task_id = str(ObjectId())
         # Simulate a task with 2 retries (3rd failure → DLQ)
@@ -278,7 +293,9 @@ class TestMarkFailed:
 
     @pytest.mark.asyncio
     async def test_mark_failed_task_not_found(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         mock_collection.find_one.return_value = None
 
@@ -295,7 +312,9 @@ class TestGetTask:
 
     @pytest.mark.asyncio
     async def test_get_task_by_id(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         task_id = str(ObjectId())
         expected = {"_id": ObjectId(task_id), "status": "queued"}
@@ -308,14 +327,17 @@ class TestGetTask:
 
     @pytest.mark.asyncio
     async def test_get_task_invalid_id(
-        self, task_queue: TaskQueue,
+        self,
+        task_queue: TaskQueue,
     ) -> None:
         result = await task_queue.get_task("invalid-id")
         assert result is None
 
     @pytest.mark.asyncio
     async def test_get_task_not_found(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         mock_collection.find_one.return_value = None
 
@@ -331,7 +353,9 @@ class TestRecovery:
 
     @pytest.mark.asyncio
     async def test_recover_pending_re_enqueues(
-        self, task_queue: TaskQueue, mock_collection: MagicMock,
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
     ) -> None:
         # Simulate two stuck tasks
         stuck_tasks = [
@@ -351,11 +375,15 @@ class TestRecovery:
 
         # Make cursor iterable async
         cursor = MagicMock()
-        cursor.__aiter__ = lambda self: iter(stuck_tasks).__aiter__() if hasattr(iter(stuck_tasks), '__aiter__') else self
+        cursor.__aiter__ = lambda self: (
+            iter(stuck_tasks).__aiter__() if hasattr(iter(stuck_tasks), "__aiter__") else self
+        )
+
         # Use an async generator wrapper
         async def async_iter():
             for item in stuck_tasks:
                 yield item
+
         cursor.__aiter__ = lambda s: async_iter().__aiter__()
         mock_collection.find.return_value = cursor
 
@@ -405,3 +433,56 @@ class TestTaskResponse:
 
         assert response.status == TaskStatus.QUEUED
         assert response.result is None
+
+
+class TestTypeFilteredDequeue:
+    """Tests for task_types filtering on TaskQueue.dequeue."""
+
+    @pytest.mark.asyncio
+    async def test_dequeue_respects_task_types_filter(
+        self,
+        task_queue: TaskQueue,
+        mock_collection: MagicMock,
+    ) -> None:
+        summary_id = ObjectId()
+        symptom_id = ObjectId()
+        mock_collection.insert_one.side_effect = [
+            MagicMock(inserted_id=summary_id),
+            MagicMock(inserted_id=symptom_id),
+        ]
+
+        await task_queue.enqueue(
+            TaskCreate(
+                task_type=TaskType.HISTORY_SUMMARIZATION,
+                patient_id=str(ObjectId()),
+                payload={},
+            )
+        )
+        await task_queue.enqueue(
+            TaskCreate(
+                task_type=TaskType.SYMPTOM_ANALYSIS,
+                patient_id=str(ObjectId()),
+                payload={"symptoms": "fever"},
+            )
+        )
+
+        mock_collection.find_one_and_update.return_value = {
+            "_id": symptom_id,
+            "task_type": TaskType.SYMPTOM_ANALYSIS.value,
+            "status": "processing",
+        }
+        doc = await task_queue.dequeue(
+            timeout=0.1,
+            task_types={TaskType.SYMPTOM_ANALYSIS.value},
+        )
+        assert doc is not None
+        assert doc["task_type"] == TaskType.SYMPTOM_ANALYSIS.value
+        assert task_queue.pending_count == 1
+
+        # Requesting a type with no matching task returns None cleanly
+        empty_doc = await task_queue.dequeue(
+            timeout=0.05,
+            task_types={TaskType.VITALS_ANALYSIS.value},
+        )
+        assert empty_doc is None
+        assert task_queue.pending_count == 1

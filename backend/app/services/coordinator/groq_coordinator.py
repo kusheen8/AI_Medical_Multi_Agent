@@ -23,7 +23,7 @@ from groq import AsyncGroq
 import groq
 
 from app.core.config import Settings
-from app.core.privacy import PHILeakageError, validate_cloud_payload
+from app.core.privacy import validate_cloud_payload
 from app.services.coordinator.prompts import (
     format_history_summarization_prompt,
     format_symptom_analysis_prompt,
@@ -39,16 +39,19 @@ _DEFAULT_TRACE_TTL_HOURS = 24
 
 class CoordinatorError(Exception):
     """Base exception for coordinator failures."""
+
     pass
 
 
 class CoordinatorTimeoutError(CoordinatorError):
     """Raised when the Groq API call times out."""
+
     pass
 
 
 class CoordinatorRateLimitError(CoordinatorError):
     """Raised when the Groq API rate limit is hit."""
+
     pass
 
 
@@ -145,9 +148,7 @@ class GroqCoordinator:
 
         return trace_data
 
-    async def _call_groq_with_retry(
-        self, system_prompt: str, user_prompt: str
-    ) -> str:
+    async def _call_groq_with_retry(self, system_prompt: str, user_prompt: str) -> str:
         """Call Groq API with exponential backoff retry.
 
         Args:
@@ -191,7 +192,7 @@ class GroqCoordinator:
 
             # Exponential backoff: 1s, 2s, 4s
             if attempt < self._max_retries - 1:
-                backoff = 2 ** attempt
+                backoff = 2**attempt
                 await asyncio.sleep(backoff)
 
         raise last_error or CoordinatorError("All retry attempts exhausted")

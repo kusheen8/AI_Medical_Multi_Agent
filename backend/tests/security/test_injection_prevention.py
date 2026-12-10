@@ -22,39 +22,41 @@ class TestNoSQLInjection:
 
     def test_operator_injection_in_query_param(self, test_client: TestClient):
         """MongoDB operators in query params should not execute."""
-        response = test_client.get('/api/v1/patients?name[$ne]=null')
+        response = test_client.get("/api/v1/patients?name[$ne]=null")
         # Should return normal paginated response, not injected query
         assert response.status_code in (200, 422)
 
     def test_operator_in_alert_trigger(self, test_client: TestClient, test_app: Any):
         """MongoDB operators in JSON body should be stored as strings."""
         collection = test_app.state.db_client.get_collection.return_value
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
         collection.find_one = AsyncMock(return_value=None)
 
-        response = test_client.post("/api/v1/alerts", json={
-            "patient_id": SAMPLE_PATIENT_ID,
-            "severity": "warning",
-            "trigger": '{"$gt": ""}',
-            "channels": ["sms"],
-        })
+        response = test_client.post(
+            "/api/v1/alerts",
+            json={
+                "patient_id": SAMPLE_PATIENT_ID,
+                "severity": "warning",
+                "trigger": '{"$gt": ""}',
+                "channels": ["sms"],
+            },
+        )
         assert response.status_code == 201
 
     def test_javascript_injection_in_conditions(self, test_client: TestClient, test_app: Any):
         """JavaScript code in conditions should be treated as plain text."""
         collection = test_app.state.db_client.get_collection.return_value
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
 
-        response = test_client.post("/api/v1/patients", json={
-            "name": "Test Patient",
-            "dob": "1985-03-15",
-            "sex": "M",
-            "conditions": ["function(){return true}", 'this.sleep(1000)'],
-        })
+        response = test_client.post(
+            "/api/v1/patients",
+            json={
+                "name": "Test Patient",
+                "dob": "1985-03-15",
+                "sex": "M",
+                "conditions": ["function(){return true}", "this.sleep(1000)"],
+            },
+        )
         # Pydantic treats these as strings — safe
         assert response.status_code == 201
 
@@ -72,6 +74,7 @@ class TestPathTraversal:
 
     def test_null_byte_injection(self, test_client: TestClient):
         from httpx import InvalidURL
+
         # Null bytes are blocked at the HTTP transport layer (httpx/starlette)
         with pytest.raises(InvalidURL):
             test_client.get("/api/v1/patients/\x00admin")
@@ -82,30 +85,32 @@ class TestXSSPrevention:
 
     def test_script_tag_in_name(self, test_client: TestClient, test_app: Any):
         collection = test_app.state.db_client.get_collection.return_value
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
 
-        response = test_client.post("/api/v1/patients", json={
-            "name": '<script>alert("XSS")</script>',
-            "dob": "1985-03-15",
-            "sex": "M",
-        })
+        response = test_client.post(
+            "/api/v1/patients",
+            json={
+                "name": '<script>alert("XSS")</script>',
+                "dob": "1985-03-15",
+                "sex": "M",
+            },
+        )
         assert response.status_code == 201
         # JSON API — content type is application/json, not HTML
         assert "application/json" in response.headers.get("content-type", "")
 
     def test_event_handler_in_name(self, test_client: TestClient, test_app: Any):
         collection = test_app.state.db_client.get_collection.return_value
-        collection.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=ObjectId())
-        )
+        collection.insert_one = AsyncMock(return_value=MagicMock(inserted_id=ObjectId()))
 
-        response = test_client.post("/api/v1/patients", json={
-            "name": 'onmouseover="alert(1)"',
-            "dob": "1985-03-15",
-            "sex": "M",
-        })
+        response = test_client.post(
+            "/api/v1/patients",
+            json={
+                "name": 'onmouseover="alert(1)"',
+                "dob": "1985-03-15",
+                "sex": "M",
+            },
+        )
         assert response.status_code == 201
 
     def test_content_type_prevents_xss(self, test_client: TestClient):

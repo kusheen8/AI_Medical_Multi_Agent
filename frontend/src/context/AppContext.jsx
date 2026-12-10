@@ -1,14 +1,14 @@
-import React, { createContext, useState, useEffect, useCallback } from "react";
-import { LANGS, DOCTORS, RECORDS } from "../data/mockData";
+import React, { useState, useEffect, useCallback } from "react";
+import { LANGS } from "../constants/i18n";
+import { DOCTORS, RECORDS } from "../data/mockData";
 import { authApi, patientsApi, alertsApi, healthApi, tokenStore, loginDemoAccount } from "../services/apiService";
-
-export const AppContext = createContext();
+import { AppContext } from "./AppContextDef";
 
 const getLS = (key, def) => {
   try {
     const val = localStorage.getItem(key);
     return val ? JSON.parse(val) : def;
-  } catch (e) {
+  } catch {
     return def;
   }
 };
@@ -226,7 +226,7 @@ export function AppProvider({ children }) {
     } finally {
       setSosLoading(false);
     }
-  }, [backendOnline, caregiverEmail, userData]);
+  }, [caregiverEmail, userData]);
 
   // Countdown timer when SOS is activated
   useEffect(() => {
@@ -290,7 +290,7 @@ export function AppProvider({ children }) {
     setUserRole(role);
     setIsAuthenticated(true);
     setAuthLoading(false);
-  }, [syncPatients]);
+  }, [syncPatients, syncPatientRecord]);
 
   const logoutUser = useCallback(async () => {
     if (backendOnline) {

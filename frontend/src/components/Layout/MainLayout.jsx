@@ -1,6 +1,6 @@
 import React, { useContext } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
-import { AppContext } from "../../context/AppContext";
+import { AppContext } from "../../context/AppContextDef";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import SOSModal from "./SOSModal";

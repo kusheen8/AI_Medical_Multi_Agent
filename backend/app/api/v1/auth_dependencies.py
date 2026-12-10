@@ -137,6 +137,7 @@ def require_role(*roles: UserRole) -> Any:
 
         @router.get("/admin", dependencies=[Depends(require_role(UserRole.ADMIN))])
     """
+
     async def _check_role(
         user: TokenPayload = Depends(get_current_user),
     ) -> TokenPayload:

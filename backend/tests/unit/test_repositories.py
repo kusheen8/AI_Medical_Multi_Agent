@@ -104,9 +104,7 @@ class TestBaseRepositoryGetById:
 
 class TestBaseRepositoryList:
     @pytest.mark.asyncio
-    async def test_list_empty(
-        self, mock_db_client: MagicMock, mock_collection: MagicMock
-    ) -> None:
+    async def test_list_empty(self, mock_db_client: MagicMock, mock_collection: MagicMock) -> None:
         repo = PatientRepository(mock_db_client)
         mock_collection.count_documents.return_value = 0
 
@@ -318,9 +316,7 @@ class TestAlertRepository:
 
 class TestAuditRepository:
     @pytest.mark.asyncio
-    async def test_log_access(
-        self, mock_db_client: MagicMock, mock_collection: MagicMock
-    ) -> None:
+    async def test_log_access(self, mock_db_client: MagicMock, mock_collection: MagicMock) -> None:
         repo = AuditRepository(mock_db_client)
 
         from app.models.audit_log import AuditAction

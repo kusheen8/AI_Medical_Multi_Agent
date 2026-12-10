@@ -28,10 +28,6 @@ async def get_patient_audit_trail(
     audit_repo: AuditRepository = Depends(get_audit_repository),
 ) -> dict[str, Any]:
     """Query audit logs for a specific patient."""
-    result = await audit_repo.query_by_patient_id(
-        patient_id, page=page, page_size=page_size
-    )
-    result["items"] = [
-        AuditLogResponse.from_mongo(doc).model_dump() for doc in result["items"]
-    ]
+    result = await audit_repo.query_by_patient_id(patient_id, page=page, page_size=page_size)
+    result["items"] = [AuditLogResponse.from_mongo(doc).model_dump() for doc in result["items"]]
     return result

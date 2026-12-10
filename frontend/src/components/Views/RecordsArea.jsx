@@ -1,6 +1,6 @@
 import React, { useContext, useRef, useEffect, useState } from "react";
-import { AppContext } from "../../context/AppContext";
-import { COLORS } from "../../data/mockData";
+import { AppContext } from "../../context/AppContextDef";
+import { COLORS } from "../../constants/theme";
 import { recordsApi, analysisApi } from "../../services/apiService";
 
 export default function RecordsArea() {

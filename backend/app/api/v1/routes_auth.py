@@ -9,8 +9,6 @@ Provides:
 - GET  /api/v1/auth/me       — Current user info
 """
 
-from typing import Any
-
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from jose import JWTError

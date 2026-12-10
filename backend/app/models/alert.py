@@ -155,9 +155,7 @@ class AlertResponse(BaseModel):
     @classmethod
     def from_mongo(cls, doc: dict[str, Any]) -> "AlertResponse":
         """Construct response from a raw MongoDB document."""
-        receipts = [
-            DeliveryReceipt(**r) for r in doc.get("delivery_receipts", [])
-        ]
+        receipts = [DeliveryReceipt(**r) for r in doc.get("delivery_receipts", [])]
         return cls(
             id=str(doc["_id"]),
             patient_id=doc["patient_id"],

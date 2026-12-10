@@ -50,10 +50,7 @@ class FieldEncryptor:
         try:
             primary = Fernet(key.encode() if isinstance(key, str) else key)
             if rotation_keys:
-                old_keys = [
-                    Fernet(k.encode() if isinstance(k, str) else k)
-                    for k in rotation_keys
-                ]
+                old_keys = [Fernet(k.encode() if isinstance(k, str) else k) for k in rotation_keys]
                 self._fernet = MultiFernet([primary, *old_keys])
             else:
                 self._fernet = primary
@@ -110,7 +107,7 @@ class FieldEncryptor:
         if not value.startswith(_ENCRYPTED_PREFIX):
             return value
 
-        encrypted_data = value[len(_ENCRYPTED_PREFIX):]
+        encrypted_data = value[len(_ENCRYPTED_PREFIX) :]
         try:
             decrypted = self._fernet.decrypt(encrypted_data.encode("utf-8"))  # type: ignore[union-attr]
             return decrypted.decode("utf-8")
@@ -121,9 +118,7 @@ class FieldEncryptor:
             logger.warning("field_decryption_failed", exc_info=True)
             return value
 
-    def encrypt_document(
-        self, doc: dict[str, Any], fields: list[str]
-    ) -> dict[str, Any]:
+    def encrypt_document(self, doc: dict[str, Any], fields: list[str]) -> dict[str, Any]:
         """Encrypt specified fields in a document dict.
 
         Args:
@@ -142,13 +137,12 @@ class FieldEncryptor:
             elif field in doc and isinstance(doc[field], dict):
                 # Encrypt dict by serializing to JSON string
                 import json
+
                 serialized = json.dumps(doc[field], default=str)
                 doc[field] = self.encrypt_field(serialized)
         return doc
 
-    def decrypt_document(
-        self, doc: dict[str, Any], fields: list[str]
-    ) -> dict[str, Any]:
+    def decrypt_document(self, doc: dict[str, Any], fields: list[str]) -> dict[str, Any]:
         """Decrypt specified fields in a document dict.
 
         Args:
@@ -168,6 +162,7 @@ class FieldEncryptor:
                 if decrypted.startswith("{") or decrypted.startswith("["):
                     try:
                         import json
+
                         doc[field] = json.loads(decrypted)
                     except (json.JSONDecodeError, ValueError):
                         doc[field] = decrypted
@@ -189,6 +184,7 @@ def get_field_encryptor() -> FieldEncryptor:
     global _encryptor
     if _encryptor is None:
         from app.core.config import get_settings
+
         settings = get_settings()
         _encryptor = FieldEncryptor(key=settings.FIELD_ENCRYPTION_KEY)
     return _encryptor

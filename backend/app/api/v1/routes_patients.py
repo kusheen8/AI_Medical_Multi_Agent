@@ -12,7 +12,7 @@ Supports optional idempotency via ``X-Idempotency-Key`` header on POST/PUT.
 """
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 import structlog
 from fastapi import APIRouter, Depends, Header, Query, Response, status
@@ -37,7 +37,7 @@ async def _handle_idempotency(
     collection = repo._db_client.get_collection("idempotency_keys")
     existing = await collection.find_one({"key": key})
     if existing:
-        return existing.get("response")
+        return cast(dict[str, Any] | None, existing.get("response"))
     return None
 
 
@@ -121,9 +121,7 @@ async def list_patients(
     else:
         result = await repo.list(page=page, page_size=page_size)
 
-    result["items"] = [
-        PatientResponse.from_mongo(doc).model_dump() for doc in result["items"]
-    ]
+    result["items"] = [PatientResponse.from_mongo(doc).model_dump() for doc in result["items"]]
     return result
 
 

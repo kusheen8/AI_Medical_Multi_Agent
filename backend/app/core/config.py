@@ -96,7 +96,7 @@ class Settings(BaseSettings):
 
     # ── Phase 5: Rate Limiting ──
     RATE_LIMIT_LOGIN: int = 100  # requests per minute per IP
-    RATE_LIMIT_API: int = 1000   # requests per minute per authenticated user
+    RATE_LIMIT_API: int = 1000  # requests per minute per authenticated user
 
     # ── Phase 5: Field Encryption ──
     FIELD_ENCRYPTION_KEY: str = ""  # Fernet key; generate via Fernet.generate_key()

@@ -28,13 +28,27 @@ _SENSITIVE_PATTERNS = [
     re.compile(r"(?i)eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),  # JWT pattern
 ]
 
-_SENSITIVE_KEYS = frozenset({
-    "password", "hashed_password", "secret", "token", "api_key",
-    "access_token", "refresh_token", "authorization", "x_admin_key",
-    "gemini_api_key", "sendgrid_api_key", "twilio_auth_token",
-    "fcm_server_key", "webhook_signing_secret", "jwt_secret_key",
-    "field_encryption_key",
-})
+_SENSITIVE_KEYS = frozenset(
+    {
+        "password",
+        "hashed_password",
+        "secret",
+        "token",
+        "api_key",
+        "access_token",
+        "refresh_token",
+        "authorization",
+        "x_admin_key",
+        "groq_api_key",
+        "gemini_api_key",
+        "sendgrid_api_key",
+        "twilio_auth_token",
+        "fcm_server_key",
+        "webhook_signing_secret",
+        "jwt_secret_key",
+        "field_encryption_key",
+    }
+)
 
 
 def _filter_sensitive_data(

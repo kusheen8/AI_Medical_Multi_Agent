@@ -100,10 +100,13 @@ def mock_db_client(mock_collection: MagicMock) -> MagicMock:
 @pytest.fixture
 def test_app(mock_db_client: MagicMock, test_settings: Settings) -> Any:
     """Create a FastAPI test app with mocked dependencies."""
-    with patch.dict(os.environ, {
-        "GROQ_API_KEY": "test-groq-key",
-        "MONGODB_URI": "mongodb://localhost:27017",
-    }):
+    with patch.dict(
+        os.environ,
+        {
+            "GROQ_API_KEY": "test-groq-key",
+            "MONGODB_URI": "mongodb://localhost:27017",
+        },
+    ):
         get_settings.cache_clear()
         from app.main import create_app
 
@@ -133,17 +136,25 @@ def test_app(mock_db_client: MagicMock, test_settings: Settings) -> Any:
         app.state.metrics_collector.get_prometheus_format = MagicMock(
             return_value="# test metrics\nalert_created_total 0\n"
         )
-        app.state.metrics_collector.get_summary = MagicMock(return_value={
-            "alerts": {"total_created": 0},
-            "delivery": {},
-            "queue": {"length": 0},
-            "circuit_breakers": {},
-        })
+        app.state.metrics_collector.get_summary = MagicMock(
+            return_value={
+                "alerts": {"total_created": 0},
+                "delivery": {},
+                "queue": {"length": 0},
+                "circuit_breakers": {},
+            }
+        )
         app.state.dlq_manager = MagicMock()
         app.state.dlq_manager.get_count = AsyncMock(return_value=0)
-        app.state.dlq_manager.list_dlq = AsyncMock(return_value={
-            "items": [], "total": 0, "page": 1, "page_size": 20, "pages": 0,
-        })
+        app.state.dlq_manager.list_dlq = AsyncMock(
+            return_value={
+                "items": [],
+                "total": 0,
+                "page": 1,
+                "page_size": 20,
+                "pages": 0,
+            }
+        )
         app.state.dlq_manager.get_dlq_item = AsyncMock(return_value=None)
         app.state.dlq_manager.mark_retried = AsyncMock(return_value=True)
         return app
@@ -259,7 +270,7 @@ def sample_trace_data() -> dict[str, Any]:
         "task_type": "symptom_analysis",
         "instructions": "Analyze cardiovascular symptoms and assess risk.",
         "allowed_data_classes": ["vitals", "symptoms", "medications"],
-        "origin": "gemini_coordinator",
+        "origin": "groq_coordinator",
         "expires_at": datetime(2026, 4, 2, 13, 0, 0, tzinfo=timezone.utc),
     }
 
@@ -272,7 +283,7 @@ def sample_trace_doc() -> dict[str, Any]:
         "task_type": "symptom_analysis",
         "instructions": "Analyze cardiovascular symptoms and assess risk.",
         "allowed_data_classes": ["vitals", "symptoms", "medications"],
-        "origin": "gemini_coordinator",
+        "origin": "groq_coordinator",
         "task_id": SAMPLE_TASK_ID,
         "patient_id": SAMPLE_PATIENT_ID,
         "expires_at": datetime(2026, 4, 2, 13, 0, 0, tzinfo=timezone.utc),
@@ -426,6 +437,7 @@ def doctor_auth_headers(test_settings: Settings) -> dict[str, str]:
 def _reset_rate_limiter():
     """Reset rate limiter state between tests."""
     from app.core.rate_limiter import reset_rate_limiter
+
     reset_rate_limiter()
     yield
     reset_rate_limiter()
@@ -435,7 +447,7 @@ def _reset_rate_limiter():
 def _reset_encryption():
     """Reset field encryptor singleton between tests."""
     from app.core.encryption import reset_field_encryptor
+
     reset_field_encryptor()
     yield
     reset_field_encryptor()
-

@@ -9,7 +9,7 @@ This ensures audit-trail integrity for compliance.
 """
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 from app.db.client import AsyncMongoClient
 from app.db.repositories import BaseRepository
@@ -43,7 +43,7 @@ class TraceRepository(BaseRepository):
         Returns:
             The trace document, or None if not found.
         """
-        return await self._collection.find_one({"task_id": task_id})
+        return cast(dict[str, Any] | None, await self._collection.find_one({"task_id": task_id}))
 
     async def list_by_patient_id(
         self,

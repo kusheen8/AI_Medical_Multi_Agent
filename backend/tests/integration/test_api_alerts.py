@@ -33,12 +33,15 @@ class TestAlertCreation:
             return_value=None  # No idempotency key match
         )
 
-        response = test_client.post("/api/v1/alerts", json={
-            "patient_id": SAMPLE_PATIENT_ID,
-            "severity": "critical",
-            "trigger": "High risk symptoms detected",
-            "channels": ["sms", "email"],
-        })
+        response = test_client.post(
+            "/api/v1/alerts",
+            json={
+                "patient_id": SAMPLE_PATIENT_ID,
+                "severity": "critical",
+                "trigger": "High risk symptoms detected",
+                "channels": ["sms", "email"],
+            },
+        )
         assert response.status_code == 201
         data = response.json()
         assert "id" in data
@@ -47,9 +50,7 @@ class TestAlertCreation:
     def test_create_alert_with_idempotency_key(self, test_client: TestClient, test_app: Any):
         alert_id = ObjectId()
         collection_mock = test_app.state.db_client.get_collection.return_value
-        collection_mock.insert_one = AsyncMock(
-            return_value=MagicMock(inserted_id=alert_id)
-        )
+        collection_mock.insert_one = AsyncMock(return_value=MagicMock(inserted_id=alert_id))
         collection_mock.find_one = AsyncMock(return_value=None)
 
         idem_key = str(uuid.uuid4())
@@ -66,36 +67,47 @@ class TestAlertCreation:
         assert response.status_code == 201
 
     def test_create_alert_invalid_patient_id(self, test_client: TestClient):
-        response = test_client.post("/api/v1/alerts", json={
-            "patient_id": "invalid-id",
-            "severity": "critical",
-            "trigger": "Test",
-            "channels": ["sms"],
-        })
+        response = test_client.post(
+            "/api/v1/alerts",
+            json={
+                "patient_id": "invalid-id",
+                "severity": "critical",
+                "trigger": "Test",
+                "channels": ["sms"],
+            },
+        )
         assert response.status_code == 422
 
     def test_create_alert_missing_trigger(self, test_client: TestClient):
-        response = test_client.post("/api/v1/alerts", json={
-            "patient_id": SAMPLE_PATIENT_ID,
-            "severity": "critical",
-            "channels": ["sms"],
-        })
+        response = test_client.post(
+            "/api/v1/alerts",
+            json={
+                "patient_id": SAMPLE_PATIENT_ID,
+                "severity": "critical",
+                "channels": ["sms"],
+            },
+        )
         assert response.status_code == 422
 
     def test_create_alert_empty_channels(self, test_client: TestClient):
-        response = test_client.post("/api/v1/alerts", json={
-            "patient_id": SAMPLE_PATIENT_ID,
-            "severity": "critical",
-            "trigger": "Test",
-            "channels": [],
-        })
+        response = test_client.post(
+            "/api/v1/alerts",
+            json={
+                "patient_id": SAMPLE_PATIENT_ID,
+                "severity": "critical",
+                "trigger": "Test",
+                "channels": [],
+            },
+        )
         assert response.status_code == 422
 
 
 class TestAlertRetrieval:
     """Tests for GET /api/v1/alerts/{id}."""
 
-    def test_get_alert_success(self, test_client: TestClient, test_app: Any, sample_alert_doc: dict):
+    def test_get_alert_success(
+        self, test_client: TestClient, test_app: Any, sample_alert_doc: dict
+    ):
         test_app.state.db_client.get_collection.return_value.find_one = AsyncMock(
             return_value=sample_alert_doc
         )
@@ -112,7 +124,9 @@ class TestAlertRetrieval:
 class TestAlertAcknowledge:
     """Tests for PUT /api/v1/alerts/{id}/acknowledge."""
 
-    def test_acknowledge_success(self, test_client: TestClient, test_app: Any, sample_alert_doc: dict):
+    def test_acknowledge_success(
+        self, test_client: TestClient, test_app: Any, sample_alert_doc: dict
+    ):
         ack_doc = {**sample_alert_doc, "status": "delivered", "acknowledged_by": "caregiver-1"}
         test_app.state.db_client.get_collection.return_value.find_one_and_update = AsyncMock(
             return_value=ack_doc
@@ -134,7 +148,9 @@ class TestAlertAcknowledge:
 class TestPatientAlerts:
     """Tests for GET /api/v1/patients/{patient_id}/alerts."""
 
-    def test_list_patient_alerts(self, test_client: TestClient, test_app: Any, sample_alert_doc: dict):
+    def test_list_patient_alerts(
+        self, test_client: TestClient, test_app: Any, sample_alert_doc: dict
+    ):
         collection = test_app.state.db_client.get_collection.return_value
         collection.count_documents = AsyncMock(return_value=1)
         cursor = MagicMock()
@@ -163,19 +179,25 @@ class TestWebhooks:
         test_app.state.db_client.get_collection.return_value.find_one_and_update = AsyncMock(
             return_value=sample_alert_doc
         )
-        response = test_client.post("/api/v1/webhooks/sms-status", json={
-            "MessageSid": "SM123456",
-            "MessageStatus": "delivered",
-            "alert_id": SAMPLE_ALERT_ID,
-        })
+        response = test_client.post(
+            "/api/v1/webhooks/sms-status",
+            json={
+                "MessageSid": "SM123456",
+                "MessageStatus": "delivered",
+                "alert_id": SAMPLE_ALERT_ID,
+            },
+        )
         assert response.status_code == 200
         assert response.json()["status"] == "processed"
 
     def test_sms_webhook_no_alert_id(self, test_client: TestClient):
-        response = test_client.post("/api/v1/webhooks/sms-status", json={
-            "MessageSid": "SM123456",
-            "MessageStatus": "delivered",
-        })
+        response = test_client.post(
+            "/api/v1/webhooks/sms-status",
+            json={
+                "MessageSid": "SM123456",
+                "MessageStatus": "delivered",
+            },
+        )
         assert response.status_code == 200
         assert response.json()["status"] == "ignored"
 
@@ -183,20 +205,26 @@ class TestWebhooks:
         test_app.state.db_client.get_collection.return_value.find_one_and_update = AsyncMock(
             return_value=sample_alert_doc
         )
-        response = test_client.post("/api/v1/webhooks/email-status", json={
-            "event": "delivered",
-            "alert_id": SAMPLE_ALERT_ID,
-        })
+        response = test_client.post(
+            "/api/v1/webhooks/email-status",
+            json={
+                "event": "delivered",
+                "alert_id": SAMPLE_ALERT_ID,
+            },
+        )
         assert response.status_code == 200
 
     def test_push_webhook(self, test_client: TestClient, test_app: Any, sample_alert_doc: dict):
         test_app.state.db_client.get_collection.return_value.find_one_and_update = AsyncMock(
             return_value=sample_alert_doc
         )
-        response = test_client.post("/api/v1/webhooks/push-status", json={
-            "status": "delivered",
-            "alert_id": SAMPLE_ALERT_ID,
-        })
+        response = test_client.post(
+            "/api/v1/webhooks/push-status",
+            json={
+                "status": "delivered",
+                "alert_id": SAMPLE_ALERT_ID,
+            },
+        )
         assert response.status_code == 200
 
 

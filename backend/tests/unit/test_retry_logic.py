@@ -92,9 +92,7 @@ class TestExecuteWithRetry:
     @pytest.mark.asyncio
     async def test_success_on_second_attempt(self):
         handler = NotificationRetryHandler(max_attempts=3, base_delay=0.01)
-        operation = AsyncMock(
-            side_effect=[TimeoutError("timeout"), "success"]
-        )
+        operation = AsyncMock(side_effect=[TimeoutError("timeout"), "success"])
         result = await handler.execute_with_retry(operation, item_id="test-2")
         assert result.success is True
         assert result.attempts == 2

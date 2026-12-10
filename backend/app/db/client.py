@@ -17,7 +17,7 @@ Usage:
 from typing import Any
 
 import structlog
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection, AsyncIOMotorDatabase
+from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
 
 from app.core.config import Settings
@@ -107,9 +107,7 @@ class AsyncMongoClient:
         db_name = name or self._settings.MONGODB_DB_NAME
         return self._client[db_name]
 
-    def get_collection(
-        self, collection_name: str, db_name: str | None = None
-    ) -> Any:
+    def get_collection(self, collection_name: str, db_name: str | None = None) -> Any:
         """Get a collection from the specified database.
 
         Args:

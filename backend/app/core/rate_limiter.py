@@ -60,9 +60,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._api_limit = api_limit
         self._window_seconds = 60.0
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
 
         # Skip rate limiting for health checks and metrics

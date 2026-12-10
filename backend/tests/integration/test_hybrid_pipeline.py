@@ -83,10 +83,13 @@ def mock_task_queue(mock_db_client: MagicMock) -> MagicMock:
 @pytest.fixture
 def integration_app(mock_db_client: MagicMock, mock_task_queue: MagicMock) -> any:
     """Create a test app with mocked dependencies for integration testing."""
-    with patch.dict(os.environ, {
-        "GROQ_API_KEY": "test-groq-key",
-        "MONGODB_URI": "mongodb://localhost:27017",
-    }):
+    with patch.dict(
+        os.environ,
+        {
+            "GROQ_API_KEY": "test-groq-key",
+            "MONGODB_URI": "mongodb://localhost:27017",
+        },
+    ):
         get_settings.cache_clear()
         from app.main import create_app
 
@@ -109,7 +112,9 @@ class TestSymptomAnalysisEndpoint:
     """Integration tests for POST /api/v1/analyze/symptoms."""
 
     def test_submit_analysis_returns_202(
-        self, client: TestClient, mock_collection: MagicMock,
+        self,
+        client: TestClient,
+        mock_collection: MagicMock,
     ) -> None:
         # Mock patient exists
         mock_collection.find_one.return_value = {
@@ -136,7 +141,9 @@ class TestSymptomAnalysisEndpoint:
         assert data["status"] == "queued"
 
     def test_submit_analysis_patient_not_found(
-        self, client: TestClient, mock_collection: MagicMock,
+        self,
+        client: TestClient,
+        mock_collection: MagicMock,
     ) -> None:
         mock_collection.find_one.return_value = None
 
@@ -151,7 +158,8 @@ class TestSymptomAnalysisEndpoint:
         assert response.status_code == 404
 
     def test_submit_analysis_invalid_patient_id(
-        self, client: TestClient,
+        self,
+        client: TestClient,
     ) -> None:
         response = client.post(
             "/api/v1/analyze/symptoms",
@@ -164,7 +172,8 @@ class TestSymptomAnalysisEndpoint:
         assert response.status_code == 422
 
     def test_submit_analysis_empty_symptoms(
-        self, client: TestClient,
+        self,
+        client: TestClient,
     ) -> None:
         response = client.post(
             "/api/v1/analyze/symptoms",
@@ -184,7 +193,9 @@ class TestHistoryAnalysisEndpoint:
     """Integration tests for POST /api/v1/analyze/history."""
 
     def test_submit_history_returns_202(
-        self, client: TestClient, mock_collection: MagicMock,
+        self,
+        client: TestClient,
+        mock_collection: MagicMock,
     ) -> None:
         mock_collection.find_one.return_value = {
             "_id": ObjectId(SAMPLE_PATIENT_ID),
@@ -210,7 +221,9 @@ class TestHistoryAnalysisEndpoint:
         assert data["status"] == "queued"
 
     def test_submit_history_no_date_range(
-        self, client: TestClient, mock_collection: MagicMock,
+        self,
+        client: TestClient,
+        mock_collection: MagicMock,
     ) -> None:
         mock_collection.find_one.return_value = {
             "_id": ObjectId(SAMPLE_PATIENT_ID),
@@ -239,7 +252,9 @@ class TestTaskPollingEndpoint:
     """Integration tests for GET /api/v1/analysis/{task_id}."""
 
     def test_poll_queued_task(
-        self, client: TestClient, mock_task_queue: MagicMock,
+        self,
+        client: TestClient,
+        mock_task_queue: MagicMock,
     ) -> None:
         now = datetime.now(timezone.utc)
         mock_task_queue.get_task.return_value = {
@@ -264,7 +279,9 @@ class TestTaskPollingEndpoint:
         assert data["result"] is None
 
     def test_poll_completed_task(
-        self, client: TestClient, mock_task_queue: MagicMock,
+        self,
+        client: TestClient,
+        mock_task_queue: MagicMock,
     ) -> None:
         now = datetime.now(timezone.utc)
         mock_task_queue.get_task.return_value = {
@@ -295,7 +312,9 @@ class TestTaskPollingEndpoint:
         assert data["trace_id"] == "trace123"
 
     def test_poll_failed_task(
-        self, client: TestClient, mock_task_queue: MagicMock,
+        self,
+        client: TestClient,
+        mock_task_queue: MagicMock,
     ) -> None:
         now = datetime.now(timezone.utc)
         mock_task_queue.get_task.return_value = {
@@ -320,7 +339,9 @@ class TestTaskPollingEndpoint:
         assert "Ollama" in data["error"]
 
     def test_poll_task_not_found(
-        self, client: TestClient, mock_task_queue: MagicMock,
+        self,
+        client: TestClient,
+        mock_task_queue: MagicMock,
     ) -> None:
         mock_task_queue.get_task.return_value = None
 
@@ -329,7 +350,8 @@ class TestTaskPollingEndpoint:
         assert response.status_code == 404
 
     def test_poll_invalid_task_id(
-        self, client: TestClient,
+        self,
+        client: TestClient,
     ) -> None:
         response = client.get("/api/v1/analysis/invalid-id")
 
@@ -391,6 +413,4 @@ class TestPHIBoundary:
         assert scanner.contains_phi("Patient John Doe was admitted")
 
         # Should NOT flag de-identified data
-        assert not scanner.contains_phi(
-            "age_bracket: 40-49, categories: endocrine, cardiovascular"
-        )
+        assert not scanner.contains_phi("age_bracket: 40-49, categories: endocrine, cardiovascular")

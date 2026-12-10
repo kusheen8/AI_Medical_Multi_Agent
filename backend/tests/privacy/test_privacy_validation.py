@@ -48,9 +48,7 @@ class TestPHIScanner:
         assert self.scanner.contains_phi("Patient: John Smith")
 
     def test_clean_text_passes(self):
-        assert not self.scanner.contains_phi(
-            "symptoms_in_categories: cardiovascular, respiratory"
-        )
+        assert not self.scanner.contains_phi("symptoms_in_categories: cardiovascular, respiratory")
 
     def test_redacts_phi(self):
         text = "Patient John Smith (SSN: 123-45-6789) has chest pain"

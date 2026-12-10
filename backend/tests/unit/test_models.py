@@ -55,9 +55,7 @@ class TestPyObjectId:
 
 class TestPatientCreate:
     def test_valid_patient(self) -> None:
-        patient = PatientCreate(
-            name="John Doe", dob=date(1985, 3, 15), sex=Sex.MALE
-        )
+        patient = PatientCreate(name="John Doe", dob=date(1985, 3, 15), sex=Sex.MALE)
         assert patient.name == "John Doe"
         assert patient.dob == date(1985, 3, 15)
         assert patient.sex == Sex.MALE
@@ -94,18 +92,14 @@ class TestPatientCreate:
 
     def test_dob_future_rejected(self) -> None:
         with pytest.raises(ValidationError, match="future"):
-            PatientCreate(
-                name="John Doe", dob=date(2099, 1, 1), sex=Sex.MALE
-            )
+            PatientCreate(name="John Doe", dob=date(2099, 1, 1), sex=Sex.MALE)
 
     def test_invalid_sex_rejected(self) -> None:
         with pytest.raises(ValidationError):
             PatientCreate(name="John", dob=date(1985, 3, 15), sex="X")  # type: ignore
 
     def test_name_stripped(self) -> None:
-        patient = PatientCreate(
-            name="  Jane Doe  ", dob=date(1985, 3, 15), sex=Sex.FEMALE
-        )
+        patient = PatientCreate(name="  Jane Doe  ", dob=date(1985, 3, 15), sex=Sex.FEMALE)
         assert patient.name == "Jane Doe"
 
 
@@ -329,7 +323,7 @@ class TestReasoningTraceCreate:
         trace = ReasoningTraceCreate(
             task_type="symptom_analysis",
             instructions="Analyze for cardiac risk",
-            origin="gemini_coordinator",
+            origin="groq_coordinator",
         )
         assert trace.task_type == "symptom_analysis"
         assert trace.allowed_data_classes == []
@@ -339,7 +333,7 @@ class TestReasoningTraceCreate:
             task_type="history_summary",
             instructions="Summarize patient history",
             allowed_data_classes=["vitals", "symptoms"],
-            origin="gemini_coordinator",
+            origin="groq_coordinator",
         )
         assert trace.allowed_data_classes == ["vitals", "symptoms"]
 
@@ -351,14 +345,14 @@ class TestReasoningTraceResponse:
             "task_type": "symptom_analysis",
             "instructions": "Analyze",
             "allowed_data_classes": ["vitals"],
-            "origin": "gemini_coordinator",
+            "origin": "groq_coordinator",
             "expires_at": None,
             "created_at": datetime(2026, 3, 1, tzinfo=timezone.utc),
             "updated_at": datetime(2026, 3, 1, tzinfo=timezone.utc),
         }
         response = ReasoningTraceResponse.from_mongo(doc)
         assert response.task_type == "symptom_analysis"
-        assert response.origin == "gemini_coordinator"
+        assert response.origin == "groq_coordinator"
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -416,12 +410,8 @@ class TestPaginatedResponse:
 
     def test_invalid_page(self) -> None:
         with pytest.raises(ValidationError):
-            PaginatedResponse[str](
-                items=[], total=0, page=0, page_size=20, pages=0
-            )
+            PaginatedResponse[str](items=[], total=0, page=0, page_size=20, pages=0)
 
     def test_invalid_page_size(self) -> None:
         with pytest.raises(ValidationError):
-            PaginatedResponse[str](
-                items=[], total=0, page=1, page_size=101, pages=0
-            )
+            PaginatedResponse[str](items=[], total=0, page=1, page_size=101, pages=0)

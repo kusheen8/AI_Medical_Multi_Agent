@@ -10,14 +10,13 @@ All endpoints return immediately with a task_id.  Actual processing
 happens asynchronously via background workers.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from app.api.v1.dependencies import get_db_client, get_patient_repository
-from app.db.client import AsyncMongoClient
+from app.api.v1.dependencies import ensure_patient_exists, get_patient_repository
 from app.db.repositories.patient_repository import PatientRepository
 from app.services.queue.task_queue import TaskQueue
 from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskResponse, TaskType
@@ -103,7 +102,7 @@ class TaskAcceptedResponse(BaseModel):
 
 def get_task_queue(request: Request) -> TaskQueue:
     """Extract the TaskQueue from app state."""
-    return request.app.state.task_queue
+    return cast(TaskQueue, request.app.state.task_queue)
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────
@@ -126,20 +125,7 @@ async def analyze_symptoms(
     Validates the patient exists, then enqueues the task for
     asynchronous processing by the analysis worker.
     """
-    # Validate patient exists
-    if not ObjectId.is_valid(body.patient_id):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid patient_id format.",
-        )
-
-    try:
-        await patient_repo.get_by_id(body.patient_id)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Patient with id '{body.patient_id}' not found.",
-        )
+    await ensure_patient_exists(body.patient_id, patient_repo)
 
     # Enqueue task
     task = TaskCreate(
@@ -174,20 +160,7 @@ async def analyze_history(
     Validates the patient exists, then enqueues the task for
     asynchronous processing by the summarization worker.
     """
-    # Validate patient exists
-    if not ObjectId.is_valid(body.patient_id):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid patient_id format.",
-        )
-
-    try:
-        await patient_repo.get_by_id(body.patient_id)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Patient with id '{body.patient_id}' not found.",
-        )
+    await ensure_patient_exists(body.patient_id, patient_repo)
 
     # Build payload
     payload: dict[str, Any] = {}
@@ -223,19 +196,7 @@ async def analyze_vitals(
     task_queue: TaskQueue = Depends(get_task_queue),
 ) -> TaskAcceptedResponse:
     """Submit a vitals trend analysis request."""
-    if not ObjectId.is_valid(body.patient_id):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid patient_id format.",
-        )
-
-    try:
-        await patient_repo.get_by_id(body.patient_id)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Patient with id '{body.patient_id}' not found.",
-        )
+    await ensure_patient_exists(body.patient_id, patient_repo)
 
     task = TaskCreate(
         task_type=TaskType.VITALS_ANALYSIS,

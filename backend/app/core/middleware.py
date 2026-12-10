@@ -28,9 +28,7 @@ class RequestCorrelationMiddleware(BaseHTTPMiddleware):
     - Logs request start and completion with duration.
     """
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         # Use incoming request ID if provided, otherwise generate one
         request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
 
