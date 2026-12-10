@@ -17,7 +17,10 @@ from app.services.circuit_breaker import CircuitBreaker, CircuitBreakerOpen, res
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.notifications.providers.base import NotificationProvider, ProviderResponse
 from app.services.notifications.providers.sms_provider import TwilioSMSProvider
-from app.services.notifications.providers.email_provider import SendGridEmailProvider
+from app.services.notifications.providers.email_provider import (
+    GmailSmtpEmailProvider,
+    SendGridEmailProvider,
+)
 from app.services.notifications.providers.push_provider import FCMPushProvider
 
 
@@ -61,6 +64,41 @@ class TestSendGridEmailProvider:
     async def test_channel_name(self):
         provider = SendGridEmailProvider()
         assert provider.channel_name == "email"
+
+
+class TestGmailSmtpEmailProvider:
+    """Tests for Gmail SMTP / Google App Password email provider."""
+
+    @pytest.mark.asyncio
+    async def test_send_dry_run_success(self):
+        provider = GmailSmtpEmailProvider(
+            user="test@gmail.com",
+            app_password="abcd efgh ijkl mnop",
+            dry_run=True,
+        )
+        resp = await provider.send("caregiver@example.com", "Critical vital alert message")
+        assert resp.success is True
+        assert resp.provider_message_id.startswith("GM")
+        assert resp.status_code == 250
+        assert resp.metadata["provider"] == "gmail_smtp"
+
+    @pytest.mark.asyncio
+    async def test_channel_name(self):
+        provider = GmailSmtpEmailProvider()
+        assert provider.channel_name == "email"
+
+    @pytest.mark.asyncio
+    async def test_health_check_dry_run(self):
+        provider = GmailSmtpEmailProvider(dry_run=True)
+        assert await provider.health_check() is True
+
+    @pytest.mark.asyncio
+    async def test_app_password_whitespace_stripped(self):
+        provider = GmailSmtpEmailProvider(
+            user="test@gmail.com",
+            app_password="abcd efgh ijkl mnop",
+        )
+        assert provider._app_password == "abcdefghijklmnop"
 
 
 class TestFCMPushProvider:

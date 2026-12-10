@@ -1,56 +1,119 @@
-// Use straight fetch for robust Vite front-end compatibility, 
-// bypassing any Node-specific SDK checks in the browser.
+import { AGENT_RESPONSES } from "../data/mockData";
 
-export const getGroqResponse = async (agentKey, userMessage, contextData) => {
-  const apiKey = import.meta.env.VITE_GROQ_API_KEY;
-  
-  if (!apiKey || apiKey === "your_actual_key") {
-    return "API Key is missing or invalid. Please add your VITE_GROQ_API_KEY to .env.local";
+const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY;
+const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL = "openai/gpt-oss-120b";
+
+/** System prompt tailored to each agent persona */
+const AGENT_SYSTEM_PROMPTS = {
+  symptom: `You are SymptomBot, an AI medical symptom analysis assistant. 
+Analyze the patient's described symptoms carefully, identify possible conditions, 
+and provide helpful, empathetic guidance. Always recommend consulting a doctor for diagnosis.
+Keep responses concise (2-4 sentences). Never give a definitive diagnosis.`,
+
+  cardio: `You are CardioAgent, an AI specializing in cardiovascular health. 
+Provide insights about heart health, blood pressure, and cardiac wellness based on what the patient shares.
+Keep responses concise (2-4 sentences). Always recommend consulting a cardiologist for medical decisions.`,
+
+  pharma: `You are PharmaBot, an AI medication and pharmacy assistant.
+Help patients understand medications, dosages, and potential interactions based on general medical knowledge.
+Keep responses concise (2-4 sentences). Always recommend consulting a pharmacist or doctor before changing medications.`,
+
+  triage: `You are TriageAgent, an AI emergency triage assistant.
+Assess urgency of symptoms and guide patients on whether they need emergency care, urgent care, or can wait.
+Keep responses concise (2-4 sentences). When in doubt, always recommend seeking immediate medical attention.`,
+
+  diet: `You are NutriBot, an AI nutritional and dietary wellness assistant.
+Provide evidence-based dietary recommendations tailored to the patient's health concerns.
+Keep responses concise (2-4 sentences). Always recommend consulting a registered dietitian for personalized plans.`,
+
+  mental: `You are MindAgent, an AI mental health and wellness assistant.
+Offer supportive, empathetic responses about mental wellbeing, stress, and healthy habits.
+Keep responses concise (2-4 sentences). Always recommend consulting a mental health professional for clinical support.`,
+};
+
+/**
+ * Build the user message including optional patient context (userData).
+ */
+function buildUserMessage(agentKey, userMessage, userData) {
+  let context = "";
+  if (userData) {
+    const parts = [];
+    if (userData.name) parts.push(`Patient: ${userData.name}`);
+    if (userData.age) parts.push(`Age: ${userData.age}`);
+    if (userData.conditions?.length) parts.push(`Known conditions: ${userData.conditions.join(", ")}`);
+    if (parts.length) context = `[Context: ${parts.join(" | ")}] `;
+  }
+  return `${context}${userMessage}`;
+}
+
+/**
+ * Get a response from Groq API for the given agent and user message.
+ * Falls back to a random mock response if the API key is absent or the call fails.
+ *
+ * @param {string} agentKey - One of AGENT_KEYS from mockData
+ * @param {string} userMessage - The user's raw message text
+ * @param {object|null} userData - Optional patient context (name, age, conditions)
+ * @returns {Promise<string>} AI response text
+ */
+export async function getGroqResponse(agentKey, userMessage, userData = null) {
+  // Fall back to mock if no API key configured
+  if (!GROQ_API_KEY) {
+    console.warn("[groqService] VITE_GROQ_API_KEY not set — using mock response.");
+    return "⚠️ No Groq API key set (VITE_GROQ_API_KEY is empty). Add it to frontend/.env and rebuild.";
   }
 
-  const roles = {
-    symptom: "You are SymptomBot, an AI specialized in analyzing patient symptoms quickly entirely based on the provided inputs.",
-    cardio: "You are CardioAgent, an AI specialized in heart health, ECGs, and blood pressure analysis.",
-    pharma: "You are PharmaBot, an AI specialized in medication scheduling and interactions.",
-    triage: "You are TriageAgent, an AI specialized in emergency prioritization. Reassure the user.",
-    diet: "You are NutriBot, an AI specialized in diets and hydration.",
-    mental: "You are MindAgent, an AI specialized in mental wellness and sleep tracking."
-  };
+  const systemPrompt = AGENT_SYSTEM_PROMPTS[agentKey] ?? AGENT_SYSTEM_PROMPTS.symptom;
+  const fullUserMessage = buildUserMessage(agentKey, userMessage, userData);
 
-  const systemInstruction = `
-    ${roles[agentKey] || roles.symptom}
-    You are speaking to ${contextData.name}, age ${contextData.age}, Weight: ${contextData.weight}. 
-    Keep your responses extremely concise, under 3 sentences. Emulate a professional, warm medical assistant. 
-    Do not use complex markdown, just direct text. Always clarify you are an AI assistant and they should consult a doctor if severe.
-  `;
+  // 15-second hard timeout on the Groq request
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: 'POST',
+    const res = await fetch(GROQ_API_URL, {
+      method: "POST",
+      signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: "meta-llama/llama-4-scout-17b-16e-instruct",
+        model: GROQ_MODEL,
         messages: [
-          { role: "system", content: systemInstruction },
-          { role: "user", content: userMessage }
+          { role: "system", content: systemPrompt },
+          { role: "user", content: fullUserMessage },
         ],
-        temperature: 0.3
-      })
+        max_tokens: 256,
+        temperature: 0.7,
+      }),
     });
 
-    const data = await response.json();
-    
-    if (data.error) {
-      console.error("Groq API Error:", data.error);
-      return "Error: " + data.error.message;
+    if (!res.ok) {
+      const errBody = await res.text();
+      console.error(`[groqService] API error ${res.status}:`, errBody);
+      // Surface the error visibly so it's easier to diagnose
+      return `⚠️ Groq API error ${res.status}: ${errBody.slice(0, 120)}`;
     }
 
-    return data.choices[0].message.content;
-  } catch (error) {
-    console.error("Fetch Error:", error);
-    return "I'm currently unable to connect to the medical knowledge base. Please check your network or API key.";
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    return text || getFallbackResponse(agentKey);
+  } catch (err) {
+    if (err.name === "AbortError") {
+      console.error("[groqService] Request timed out after 15s.");
+      return "⚠️ Groq timed out (15s). Check your network or API key.";
+    } else {
+      console.error("[groqService] Network error:", err);
+      return `⚠️ Groq network error: ${err.message}`;
+    }
+  } finally {
+    clearTimeout(timer);
   }
-};
+}
+
+/** Pick a random pre-written response for the given agent as a fallback */
+function getFallbackResponse(agentKey) {
+  const pool = AGENT_RESPONSES[agentKey] ?? AGENT_RESPONSES.symptom;
+  return pool[Math.floor(Math.random() * pool.length)];
+}

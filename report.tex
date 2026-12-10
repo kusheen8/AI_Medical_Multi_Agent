@@ -1,0 +1,1522 @@
+\documentclass[11pt, a4paper]{report}
+
+% --- UNIVERSAL PREAMBLE BLOCK (Engine-Aware for XeLaTeX/LuaLaTeX & pdfLaTeX) ---
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.2cm, right=2.2cm]{geometry}
+\usepackage{iftex}
+
+\ifTUTeX
+  % XeLaTeX / LuaLaTeX configuration
+  \usepackage{fontspec}
+  \usepackage[english, bidi=basic, provide=*]{babel}
+  \babelprovide[import, onchar=ids fonts]{english}
+  % Serif font for academic typography in XeLaTeX/LuaLaTeX
+  \babelfont{rm}{Noto Serif}
+\else
+  % Times New Roman configuration for pdfLaTeX (Overleaf default)
+  \usepackage[english]{babel}
+  \usepackage{mathptmx}
+\fi
+
+% --- REQUIRED PACKAGES ---
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+% Colors for architecture diagrams, sequence diagrams, and evaluation charts
+\definecolor{diaggray}{RGB}{242,242,242}
+\definecolor{diagblue}{RGB}{224,233,245}
+\definecolor{diagborder}{RGB}{55,55,55}
+\definecolor{chartblue}{RGB}{65,105,165}
+\definecolor{chartteal}{RGB}{76,148,140}
+\definecolor{chartslate}{RGB}{135,155,180}
+
+% Line spacing and paragraph formatting for academic report readability
+\onehalfspacing
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% Clean chapter heading format matching the reference synopsis style
+\titleformat{\chapter}[hang]{\Large\bfseries}{\thechapter.\quad}{0pt}{}
+\titlespacing*{\chapter}{0pt}{0pt}{14pt}
+
+% Custom column types for wrapped table cells
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+% --- Overfull fixes ---
+\renewcommand{\_}{\textunderscore\allowbreak{}}  % allow a break after every \_ inside \texttt
+\setlength{\emergencystretch}{3em}
+\setlength{\tabcolsep}{4pt}                       % more room in every table
+\begin{document}
+
+% ==============================================================================
+% FRONT MATTER
+% ==============================================================================
+\pagenumbering{roman}
+
+% --- TITLE PAGE ---
+\begin{titlepage}
+  \centering
+  {\Large\bfseries VISVESVARAYA TECHNOLOGICAL UNIVERSITY\par}
+  {\normalsize\bfseries JNANA SANGAMA, BELAGAVI -- 590018\par}
+
+  \vspace{0.8cm}
+  \framebox{\parbox{3.4cm}{\centering\vspace{1.2cm}\footnotesize\textit{University Logo}\\\textit{Placeholder}\vspace{1.2cm}}}
+  \vspace{0.8cm}
+
+  {\large A Technical Project Report \& Synopsis on\par}
+  \vspace{0.3cm}
+  {\Large\bfseries ``A Privacy-Preserving Hybrid Multi-Agent Healthcare Coordination System for Elderly and Chronically Ill Patients''\par}
+  \vspace{0.2cm}
+  {\normalsize\itshape (AI Medical Multi-Agent System -- Hybrid AI Edition)\par}
+
+  \vspace{0.6cm}
+  {\normalsize Submitted for the Major Project Work -- Phase 2 (Course Code: 22CSP82)\par}
+  {\normalsize (Academic Year 2025--2026)\par}
+
+  \vspace{0.7cm}
+  {\normalsize\bfseries Submitted by\par}
+  \vspace{0.25cm}
+  \begin{tabular}{L{6.2cm} L{4.2cm}}
+    Kusheen Dhar & ([USN 1]) \\
+    Rida Fatima & ([USN 2]) \\
+    Samim Kausar & ([USN 3]) \\
+    Pawan Tanay Singh & ([USN 4]) \\
+  \end{tabular}
+
+  \vspace{0.7cm}
+  {\normalsize\bfseries Under the Guidance of\par}
+  \vspace{0.2cm}
+  {\normalsize\bfseries Dr.\ Uma R\par}
+  {\normalsize Associate Professor\par}
+  {\normalsize Department of Computer Science and Engineering\par}
+
+  \vspace{0.8cm}
+  \framebox{\parbox{6.2cm}{\centering\vspace{0.7cm}\footnotesize\textit{Institution Logo Placeholder}\vspace{0.7cm}}}
+  \vspace{0.4cm}
+
+  {\large\bfseries NITTE MEENAKSHI INSTITUTE OF TECHNOLOGY\par}
+  {\normalsize Bengaluru, Karnataka -- 560064\par}
+\end{titlepage}
+
+% --- CERTIFICATE PAGE ---
+\clearpage
+\thispagestyle{plain}
+\begin{center}
+  \framebox{\parbox{6.2cm}{\centering\vspace{0.5cm}\footnotesize\textit{Institution Logo Placeholder}\vspace{0.5cm}}}\\[0.4cm]
+  {\large\bfseries Department of Computer Science and Engineering\par}
+  \vspace{0.4cm}
+  {\Large\bfseries Certificate\par}
+\end{center}
+\vspace{0.4cm}
+
+This is to certify that the Phase-2 project work entitled \textbf{``A Privacy-Preserving Hybrid Multi-Agent Healthcare Coordination System for Elderly and Chronically Ill Patients''} has been carried out by \textbf{Kusheen Dhar ([USN 1])}, \textbf{Rida Fatima ([USN 2])}, \textbf{Samim Kausar ([USN 3])}, and \textbf{Pawan Tanay Singh ([USN 4])}, bonafide students of \textbf{Nitte Meenakshi Institute of Technology}, in partial fulfillment of the requirements for the award of the degree of \textbf{Bachelor of Engineering} in the \textbf{Department of Computer Science and Engineering}, under \textbf{Visvesvaraya Technological University, Belagavi}, during the academic year \textbf{2025--2026}.
+
+The project report has been examined and approved as it meets the academic requirements specified under the autonomous scheme of \textbf{Nitte Meenakshi Institute of Technology} for the said degree.
+
+\vspace{1.8cm}
+\noindent
+\begin{tabularx}{\textwidth}{>{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X}
+  \textbf{Signature of the Guide} & \textbf{Signature of the HoD} & \textbf{Signature of the Principal} \\[1.6cm]
+  \textbf{Dr.\ Uma R} & \textbf{Dr.\ Vijaya Shetty S.} & \textbf{Dr.\ H.\ C.\ Nagaraj} \\
+  \small Associate Professor & \small Professor and Head & \small Principal \\
+  \small NMIT, Bengaluru--560064 & \small NMIT, Bengaluru--560064 & \small NMIT, Bengaluru--560064 \\
+\end{tabularx}
+
+\vspace{1.4cm}
+\begin{center}
+  {\large\bfseries External Viva-Voce\par}
+\end{center}
+\vspace{0.3cm}
+\noindent
+\begin{tabularx}{\textwidth}{C{1.2cm} X X}
+  \textbf{Sl.\ No.} & \textbf{Name of Examiner} & \textbf{Signature with Date} \\[0.6cm]
+  1. & \dotfill & \dotfill \\[0.6cm]
+  2. & \dotfill & \dotfill \\
+\end{tabularx}
+
+% --- ACKNOWLEDGEMENT ---
+\clearpage
+\addcontentsline{toc}{chapter}{Acknowledgement}
+\chapter*{Acknowledgement}
+
+The successful execution of our project has been a significant milestone, and we take this opportunity to express our heartfelt gratitude to all those who have supported and guided us throughout this journey. Whatever we have achieved is the result of their encouragement and help, and we remain deeply thankful to each one of them.
+
+We convey our deep appreciation to \textbf{Dr.\ Vijaya Shetty S.}, Head of the Department, Computer Science and Engineering, for her constant encouragement, valuable guidance, and for fostering a vibrant learning environment. We extend our heartfelt thanks to our project guide, \textbf{Dr.\ Uma R}, Associate Professor, Department of Computer Science and Engineering, for her unwavering support, timely feedback, and insightful mentorship throughout the conceptualization and development of Major Project Phase-2 (\texttt{22CSP82}).
+
+We are also indebted to our parents for their unconditional love, support, and encouragement throughout our academic journey at \textbf{Nitte Meenakshi Institute of Technology, Bengaluru}. Finally, we express our sincere gratitude to our faculty coordinators, lab instructors, and peers for their continuous support.
+
+\vspace{1.2cm}
+\noindent
+\textbf{Kusheen Dhar ([USN 1])}\\
+\textbf{Rida Fatima ([USN 2])}\\
+\textbf{Samim Kausar ([USN 3])}\\
+\textbf{Pawan Tanay Singh ([USN 4])}
+
+\vspace{0.8cm}
+\noindent
+\textbf{Place:} Bengaluru\\
+\textbf{Academic Year:} 2025--2026
+
+% --- DECLARATION BY STUDENTS & CONFIRMATION BY GUIDE ---
+\clearpage
+\addcontentsline{toc}{chapter}{Declaration by Students}
+\chapter*{Declaration by Students}
+
+We, the undersigned students \textbf{Kusheen Dhar ([USN 1])}, \textbf{Rida Fatima ([USN 2])}, \textbf{Samim Kausar ([USN 3])}, and \textbf{Pawan Tanay Singh ([USN 4])}, hereby declare that we are fully aware of the project conduction procedures and evaluation rubrics as prescribed by the department. We understand that the project work will be evaluated through continuous assessment across the defined phases.
+
+\vspace{0.6cm}
+\begin{center}
+  \begin{tabular}{L{6.5cm} L{3.5cm} L{4.0cm}}
+    \toprule
+    \textbf{Name of the Student} & \textbf{USN / Roll No.} & \textbf{Signature} \\
+    \midrule
+    Kusheen Dhar & [USN 1] & \\[0.45cm]
+    Rida Fatima & [USN 2] & \\[0.45cm]
+    Samim Kausar & [USN 3] & \\[0.45cm]
+    Pawan Tanay Singh & [USN 4] & \\[0.25cm]
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\vspace{1.2cm}
+\section*{Confirmation by Guide}
+
+I, \textbf{Dr.\ Uma R}, hereby declare that I shall guide the above-mentioned students in the project entitled \textbf{``A Privacy-Preserving Hybrid Multi-Agent Healthcare Coordination System for Elderly and Chronically Ill Patients''} and will ensure that the project work is carried out under my supervision and submitted as per the academic requirements for the academic year \textbf{2025--2026}.
+
+\vspace{1.8cm}
+\noindent
+\textbf{Signature of the Guide}
+
+% --- TABLE OF CONTENTS, LIST OF TABLES, LIST OF FIGURES ---
+\clearpage
+\tableofcontents
+
+\clearpage
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+\clearpage
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+
+% --- LIST OF ABBREVIATIONS ---
+\clearpage
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\chapter*{List of Abbreviations}
+
+\begin{longtable}{L{3.2cm} L{12.2cm}}
+  \toprule
+  \textbf{Abbreviation} & \textbf{Full Form} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Abbreviation} & \textbf{Full Form} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  AES-GCM & Advanced Encryption Standard -- Galois/Counter Mode \\
+  AI & Artificial Intelligence \\
+  API & Application Programming Interface \\
+  ASGI & Asynchronous Server Gateway Interface \\
+  CORS & Cross-Origin Resource Sharing \\
+  DLQ & Dead-Letter Queue \\
+  DOB & Date of Birth \\
+  FCM & Firebase Cloud Messaging \\
+  FR & Functional Requirement \\
+  GDPR & General Data Protection Regulation \\
+  HIPAA & Health Insurance Portability and Accountability Act \\
+  HITL & Human-in-the-Loop \\
+  HSTS & HTTP Strict Transport Security \\
+  JWT & JSON Web Token \\
+  LLM & Large Language Model \\
+  MAS & Multi-Agent System \\
+  ML & Machine Learning \\
+  MRN & Medical Record Number \\
+  NFR & Non-Functional Requirement \\
+  OTel & OpenTelemetry \\
+  OTLP & OpenTelemetry Protocol \\
+  PHI & Protected Health Information \\
+  PII & Personally Identifiable Information \\
+  PoC & Proof of Concept \\
+  RBAC & Role-Based Access Control \\
+  REST & Representational State Transfer \\
+  RPM & Remote Patient Monitoring \\
+  SMTP & Simple Mail Transfer Protocol \\
+  SOS & Emergency Distress Signal \\
+  SPA & Single-Page Application \\
+  SSN & Social Security Number \\
+  TC & Test Case \\
+  TLS & Transport Layer Security \\
+  TTL & Time to Live \\
+  VRAM & Video Random Access Memory \\
+\end{longtable}
+
+% ==============================================================================
+% MAIN MATTER
+% ==============================================================================
+\clearpage
+\pagenumbering{arabic}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 1
+% ------------------------------------------------------------------------------
+\chapter{Introduction to Major Project Phase-2}
+
+Elderly and chronically ill patients managing multi-morbid conditions---such as hypertension, type-2 diabetes mellitus, congestive heart failure, and chronic obstructive pulmonary disease (COPD)---require continuous physiological monitoring, longitudinal trend interpretation, and strict medication adherence [1], [2]. Conventional healthcare delivery remains largely episodic and reactive, leaving patients clinically unobserved for most of their daily lives outside hospital walls. While commercial Large Language Models (LLMs) offer strong conversational and clinical reasoning capabilities [8], transmitting unredacted clinical notes, demographic identifiers, and physiological histories directly to third-party cloud APIs introduces severe Protected Health Information (PHI) exposure risks under regulatory frameworks such as HIPAA and GDPR. Conversely, running large foundation models solely on consumer edge hardware is constrained by Video RAM (VRAM) limits, while rigid rule-based Remote Patient Monitoring (RPM) systems suffer from high false-alarm rates and poor geriatric accessibility [9].
+
+The project, titled \textbf{``A Privacy-Preserving Hybrid Multi-Agent Healthcare Coordination System for Elderly and Chronically Ill Patients,''} addresses the tension between \textbf{cloud-scale AI reasoning} and \textbf{strict patient data sovereignty} by implementing a split-brain, privacy-first hybrid multi-agent architecture [3], [7], [10].
+
+During \textbf{Major Project Phase-1}, a Proof-of-Concept (PoC) was developed to establish the feasibility of local clinical LLM inference and basic multi-agent interface prototyping. The Phase-1 implementation successfully completed:
+\begin{itemize}
+  \item Local deployment and diagnostic benchmarking of \textbf{MedGemma-4B} (\texttt{medgemma:4b}) [11] via \textbf{Ollama} [13] (\texttt{backend/test\_medgemma.py}), verifying medical Q\&A and structured clinical entity extraction on local GPU hardware.
+  \item Initial React/Vite patient interface prototyping (\texttt{frontend/src/}) with multi-agent persona chats (\texttt{SymptomBot}, \texttt{CardioAgent}, \texttt{PharmaBot}, \texttt{TriageAgent}, \texttt{NutriBot}, \texttt{MindAgent}) and multilingual support (English, Hindi, Kannada).
+  \item Preliminary dependency compatibility analysis (\texttt{requirements.txt}, \texttt{Readme.md}).
+\end{itemize}
+
+In \textbf{Major Project Phase-2}, the validated PoC is extended into a complete, modular, testable, and containerized full-stack system organized around a 5-phase backend engineering roadmap (\texttt{PHASE\_1\_FOUNDATION.md} through \texttt{PHASE\_5\_HARDENING\_COMPLIANCE.md}) plus post-phase service integrations. Key advancements in Phase-2 include:
+\begin{itemize}
+  \item \textbf{Decoupled Hybrid Agent Pipeline (\texttt{backend/app/services/} \& \texttt{backend/app/workers/}):} A cloud-hosted Coordinator Agent (\texttt{GroqCoordinator}, migrated from Google Gemini to Groq (\path{meta-llama/llama-4-scout-17b-16e-instruct}) [14] in commits \texttt{58d1262} and \texttt{4019e8d}) generates non-sensitive \textit{Reasoning Traces} strictly from de-identified context (\texttt{PrivacyFilter} / \texttt{DeIdentifier} / \texttt{PHIScanner}), while edge-resident local agents (\texttt{MedicalAnalyzer} ) execute clinical reasoning against full PHI via Ollama (\texttt{medgemma:4b}).
+  \item \textbf{Asynchronous Backend API \& Persistence (\texttt{backend/app/api/v1/} \& \texttt{backend/app/db/}):} A FastAPI [12] service offering 38 REST endpoints covering authentication, patient/record/vitals CRUD, asynchronous analysis submission (\texttt{202 Accepted}), MongoDB-backed priority \texttt{TaskQueue} with crash recovery, and immutable \texttt{AuditMiddleware}.
+  \item \textbf{Proactive Risk Policy Engine \& Resilient Alerting:} A deterministic \texttt{PolicyEngine} (\texttt{risk\_threshold}, \texttt{emergency\_pattern}, \texttt{consecutive\_high}) coupled with \texttt{CaregiverNotifier} (Gmail SMTP, SendGrid, Twilio SMS, FCM Push), \texttt{CircuitBreaker} fault isolation, \texttt{NotificationRetryHandler} exponential backoff, \texttt{DLQManager}, and idempotency keys.
+  \item \textbf{Security Hardening, Compliance \& Containerization:} JWT RBAC (\texttt{patient}, \texttt{caregiver}, \texttt{doctor}, \texttt{admin}), Fernet field-level encryption (\texttt{FieldEncryptor}), sliding-window \texttt{RateLimitMiddleware}, \texttt{SecurityHeadersMiddleware}, OpenTelemetry tracing, Prometheus metrics, and multi-container Docker deployment (\texttt{docker-compose.yml}).
+\end{itemize}
+
+This report documents the refined problem statement and scope freeze, Phase-2 objectives, detailed multi-layer architecture, functional and non-functional requirements, module-wise implementation and REST API integration, and deployment and validation results.
+
+% ------------------------------------------------------------------------------
+% CHAPTER 2
+% ------------------------------------------------------------------------------
+\chapter{Refined Problem Statement and Scope Freeze}
+
+\section{Original Problem Statement}
+Elderly and chronically ill patients require continuous health tracking, timely symptom interpretation, and reliable caregiver escalation, yet sharing raw medical histories and personally identifiable data with cloud-hosted LLMs compromises patient privacy and regulatory compliance. The original problem identified in Phase-1 was to design an assistive multi-agent healthcare platform capable of combining cloud-scale language reasoning with local, privacy-preserving clinical inference so that sensitive patient data never leaves the local trust boundary.
+
+\section{Major Learnings from Phase-1}
+\begin{enumerate}
+  \item \textbf{Local Quantized Inference Feasibility and Latency Constraints:} Testing \texttt{medgemma:4b} via Ollama (\texttt{backend/test\_medgemma.py}, verified in \texttt{medgemma\_test\_20261116\_045952.log}) demonstrated that a 3.9B--4B clinical model runs accurately on consumer hardware, but cold model loading (19.03~s load time in a 31.20~s first-call execution; 2.64~s warm entity extraction) makes synchronous HTTP request/response execution unsuitable for web clients. This directly drove the Phase-2 adoption of an asynchronous \texttt{202 Accepted} queue-and-worker architecture.
+  \item \textbf{Need for Mathematical and Programmatic PHI Boundaries:} Prompt-level instructions alone cannot prevent accidental PHI leakage. A deterministic preprocessing and egress-gating pipeline (\texttt{DeIdentifier}, \texttt{PHIScanner}, \texttt{validate\_cloud\_payload}) is essential before any payload exits the local host to a cloud coordinator.
+  \item \textbf{Resilience Against Cloud/Provider Failures \& Motor Deprecation:} External cloud LLM APIs and notification gateways experience rate limits and transient outages, requiring circuit breakers, retries, and dead-letter queues. Additionally, because the \texttt{motor} MongoDB async driver is deprecated (scheduled removal May 14, 2026), Phase-2 introduced \texttt{AsyncMongoClient} (\texttt{backend/app/db/client.py}) to isolate driver calls for a clean migration path to native PyMongo async.
+  \item \textbf{Role-Specific Clinical Workflows \& Real-Time Vitals:} A patient-only mock UI is insufficient for real clinical coordination; Phase-2 expanded the frontend into a role-gated portal (\texttt{Patient}, \texttt{Doctor}, \texttt{Admin}) backed by persistent MongoDB collections, live vitals charting, and real-time SOS/caregiver email alerting.
+\end{enumerate}
+
+\section{Phase-1 Findings and Phase-2 Enhancements}
+Table~\ref{tab:phase1_phase2} maps each significant Phase-1 finding onto the enhancement implemented in Phase-2 and the engineering rationale behind it.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Phase-1 findings and Phase-2 enhancements}
+  \label{tab:phase1_phase2}
+  \begin{tabularx}{\textwidth}{Y Y Y}
+    \toprule
+    \textbf{Phase-1 Finding} & \textbf{Phase-2 Enhancement (Implemented)} & \textbf{Reason for the Enhancement} \\
+    \midrule
+    Prototype consisted of standalone frontend mock data (\texttt{mockData.js}) and a local Ollama script (\texttt{test\_medgemma.py}). & Full asynchronous FastAPI backend (\texttt{backend/app/}) with MongoDB persistence, 8 domain repositories, and \texttt{apiService.js} frontend integration. & Convert the isolated PoC into an end-to-end, persistent, multi-role web application with offline fallback. \\
+    \addlinespace
+    Synchronous LLM calls blocked execution during model cold-start ($>30$~s) and inference. & \texttt{TaskQueue} (\texttt{asyncio.PriorityQueue} + MongoDB \texttt{tasks} collection), \texttt{AnalysisWorker}, \texttt{SummarizationWorker}, and \texttt{202 Accepted} polling endpoints. & Decouple HTTP intake from LLM inference latency, prevent timeouts, and support crash recovery (\texttt{recover\_pending}). \\
+    \addlinespace
+    Cloud LLM prompts lacked a formal programmatic gate against PHI leakage. & \texttt{PrivacyFilter} (\texttt{DeIdentifier} + \texttt{PHIScanner} + \texttt{PHILeakageError}) plus \texttt{SensitiveDataFilter} in \texttt{structlog}. & Guarantee zero direct PHI (names, SSN, DOB, phone, email, MRN, ZIP, raw symptoms) reaches cloud APIs or logs. \\
+    \addlinespace
+    No automated alerting, retry, or delivery tracking for high-risk symptoms. & \texttt{PolicyEngine}, \texttt{CaregiverNotifier}, \texttt{GmailSmtpEmailProvider}, \texttt{CircuitBreaker}, \texttt{NotificationRetryHandler}, \texttt{DLQManager}, and webhooks. & Ensure critical clinical risks trigger reliable, deduplicated, auditable multi-channel caregiver notifications. \\
+    \addlinespace
+    Gemini SDK deprecation / quota limits and lack of security controls. & Migrated cloud coordinator to \texttt{GroqCoordinator} (\texttt{groq} SDK), added JWT RBAC, Fernet field encryption, rate limiting, security headers, and Docker Compose. & Achieve faster cloud trace routing, HIPAA/GDPR-aligned defense-in-depth, and reproducible containerized deployment. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Final Scope Freeze}
+The final Phase-2 project scope is bounded as follows:
+
+\textbf{In-Scope:}
+\begin{itemize}
+  \item Multi-role web portal (\texttt{Patient}, \texttt{Doctor}, \texttt{Admin}) in React 19 + Vite (\texttt{frontend/}) with multilingual UI (\texttt{English}, \texttt{Hindi}, \texttt{Kannada}), interactive vitals logging/charting, AI multi-agent chat, medical records management, alert center, and SOS emergency dispatch.
+  \item FastAPI REST backend (\texttt{backend/app/}) with 38 API endpoints, Pydantic v2 validation, MongoDB persistence across 13 collections, and automated index creation.
+  \item Hybrid multi-agent pipeline: \texttt{PrivacyFilter} + \texttt{GroqCoordinator} (cloud non-PHI reasoning traces) + \texttt{MedicalAnalyzer} \& \texttt{HistorySummarizer} (local Ollama \texttt{medgemma:4b} PHI inference) + \texttt{AnalysisWorker} / \texttt{SummarizationWorker}.
+  \item Deterministic \texttt{PolicyEngine} (\texttt{risk\_threshold}, \texttt{emergency\_pattern}, \texttt{consecutive\_high}) and \texttt{CaregiverNotifier} (real Gmail SMTP email delivery via \texttt{GmailSmtpEmailProvider} and standalone \texttt{scripts/nodemailer\_alerts}, plus Twilio SMS, SendGrid, and FCM adapters with circuit breakers and DLQ).
+  \item Security \& observability suite: JWT auth with token blacklist, RBAC, Fernet field encryption (\texttt{FieldEncryptor}), \texttt{AuditMiddleware}, \texttt{RateLimitMiddleware}, \texttt{SecurityHeadersMiddleware}, Prometheus \texttt{/api/v1/metrics}, OpenTelemetry OTLP instrumentation, Dockerfiles, and 436 automated tests across unit, integration, security, privacy, and chaos suites.
+\end{itemize}
+
+\textbf{Out-of-Scope / Limitations:}
+\begin{itemize}
+  \item Intended strictly for academic research and assistive clinical decision support; \textbf{not certified as a medical device} and must not replace licensed clinical diagnosis or emergency dispatch (\texttt{911}/\texttt{108}).
+  \item Live BLE/IoT wearable hardware ingestion [5], [6], voice ASR/TTS, and multi-node distributed Celery/Redis message brokering are outside the Phase-2 freeze.
+  \item Twilio SMS, SendGrid, and FCM adapters are implemented behind provider interfaces with dry-run/stub support; live external delivery in Phase-2 is wired for Gmail SMTP (via Google App Password).
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 3
+% ------------------------------------------------------------------------------
+\chapter{Objectives of the Project Phase-2}
+
+The objectives of Major Project Phase-2 are defined to extend the Phase-1 Proof-of-Concept into a complete, privacy-preserving, resilient, and deployable healthcare coordination platform:
+
+\begin{itemize}
+  \item \textbf{Objective 1: Enforce a Zero-Leakage Hybrid PHI Boundary} -- Design and enforce a programmatic de-identification and validation gate (\texttt{PrivacyFilter}, \texttt{DeIdentifier}, \texttt{PHIScanner}) that strips all 18-class direct/quasi-identifiers and raw clinical text prior to cloud coordinator calls, achieving 0\% raw PHI transmission to external LLM APIs.
+  \item \textbf{Objective 2: Deliver an Asynchronous Hybrid Multi-Agent Inference Pipeline} -- Implement a decoupled \texttt{TaskQueue} and worker pool (\texttt{AnalysisWorker}, \texttt{SummarizationWorker}) integrating cloud reasoning trace generation (\texttt{GroqCoordinator}) with local edge clinical inference (\texttt{MedGemma-4B} via \texttt{OllamaClient}) over \texttt{202 Accepted} non-blocking APIs.
+  \item \textbf{Objective 3: Implement Deterministic Risk Evaluation and Fault-Tolerant Caregiver Alerting} -- Build a configurable \texttt{PolicyEngine} paired with \texttt{CaregiverNotifier}, \texttt{CircuitBreaker}, \texttt{NotificationRetryHandler}, idempotency deduplication, and \texttt{DLQManager} so high-risk or emergency symptom patterns reliably generate tracked caregiver alerts.
+  \item \textbf{Objective 4: Harden Security, Compliance, and Observability} -- Enforce defense-in-depth via JWT RBAC, token revocation blacklists, Fernet AES-based field-level encryption, immutable \texttt{AuditMiddleware}, security headers, sliding-window rate limiting, structured JSON logging with secret/JWT redaction, Prometheus metrics, and OpenTelemetry tracing.
+  \item \textbf{Objective 5: Provide a Role-Based Geriatric-Accessible Frontend and Containerized Deployment} -- Integrate a responsive React 19 SPA (\texttt{frontend/}) supporting Patient, Doctor, and Admin workflows (with graceful offline demo fallback) and package the full stack for reproducible container deployment via \texttt{docker-compose.yml}.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 4
+% ------------------------------------------------------------------------------
+\chapter{Architecture Refinement and Detailed Design}
+
+\section{Overall System Architecture}
+The system follows a \textbf{layered, event-driven hybrid client-server architecture} (split-brain cloud/edge topology). This style was selected over monolithic cloud LLM or pure-edge architectures because it isolates PHI strictly within the local trust zone while delegating non-sensitive intent planning and multi-channel alerting to cloud-coupled services.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, align=center},
+    bluebox/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, align=center},
+    container/.style={draw=diagborder, very thick, rounded corners=6pt, fill=white},
+    arr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, draw=diagborder},
+    thinarr/.style={-{Latex[length=1.8mm, width=1.3mm]}, draw=diagborder!85}
+  ]
+    % Layer 1: Presentation Layer
+    \draw[container] (-6.5, 4.4) rectangle (6.5, 6.7);
+    \node[font=\small\bfseries] at (0, 6.32) {PRESENTATION LAYER (React.js)};
+    \node[box, minimum width=3.4cm, minimum height=1.25cm] (p1) at (-4.1, 5.3) {Patient\\Dashboard};
+    \node[box, minimum width=3.4cm, minimum height=1.25cm] (p2) at (0, 5.3) {Medication\\View};
+    \node[box, minimum width=3.4cm, minimum height=1.25cm] (p3) at (4.1, 5.3) {Alert\\Panel};
+
+    % Layer 2: API Gateway
+    \node[box, minimum width=6.6cm, minimum height=1.15cm] (gw) at (0, 2.95) {API GATEWAY\\(FastAPI / Python)};
+
+    % Layer 3: Agent Orchestration Layer
+    \draw[container] (-6.7, -2.55) rectangle (6.7, 1.55);
+    \node[font=\small\bfseries] at (0, 1.15) {AGENT ORCHESTRATION LAYER};
+    \node[bluebox, minimum width=6.8cm, minimum height=0.95cm] (coord) at (0, 0.25) {LLM Coordinator (Gemini 2.0 Flash)};
+
+    \node[box, minimum width=2.9cm, minimum height=1.25cm] (a1) at (-4.8, -1.55) {Patient\\Interaction};
+    \node[box, minimum width=2.9cm, minimum height=1.25cm] (a2) at (-1.6, -1.55) {Health\\Monitoring};
+    \node[box, minimum width=2.9cm, minimum height=1.25cm] (a3) at (1.6, -1.55) {Medication\\Reminder};
+    \node[box, minimum width=2.9cm, minimum height=1.25cm] (a4) at (4.8, -1.55) {Caregiver\\Notification};
+
+    % Layer 4: Data & Notification Layers
+    \node[box, minimum width=5.4cm, minimum height=1.25cm] (data) at (-3.8, -4.35) {DATA LAYER\\(MongoDB)};
+    \node[box, minimum width=5.4cm, minimum height=1.25cm] (notif) at (3.8, -4.35) {NOTIFICATION LAYER\\(Email / SMS)};
+
+    % Arrows between layers
+    \draw[arr] (0, 4.4) -- (gw.north) node[midway, right=4pt, font=\scriptsize\itshape] {REST API (HTTPS)};
+    \draw[arr] (gw.south) -- (0, 1.55);
+
+    % Coordinator to Agents
+    \draw[thinarr] (coord.south) -- (a1.north);
+    \draw[thinarr] (coord.south) -- (a2.north);
+    \draw[thinarr] (coord.south) -- (a3.north);
+    \draw[thinarr] (coord.south) -- (a4.north);
+
+    % Orchestration Layer to Data & Notification
+    \draw[arr] (-2.9, -2.55) -- (-3.8, -3.72);
+    \draw[arr] (2.9, -2.55) -- (3.8, -3.72);
+  \end{tikzpicture}
+  \caption{Overall four-layer hybrid system architecture}
+  \label{fig:overall_arch}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Layer 1 -- Presentation Layer:} React 19 SPA served by Nginx (\texttt{frontend/Dockerfile}) with \texttt{AppContext} managing JWT tokens, role-based navigation (\texttt{patient}, \texttt{doctor}, \texttt{admin}), Recharts vitals visualization, SOS emergency modal, and a dual-path chat (\texttt{ChatArea.jsx}) that submits tasks to the backend and falls back cleanly to direct Groq/mock responses if Ollama/backend is unreachable.
+  \item \textbf{Layer 2 -- API Gateway \& Security Layer:} FastAPI ASGI application (\texttt{backend/app/main.py}) enforcing middleware ordering (\texttt{CORSMiddleware} $\rightarrow$ \texttt{SecurityHeadersMiddleware} $\rightarrow$ \texttt{RateLimitMiddleware} $\rightarrow$ \texttt{AuditMiddleware} $\rightarrow$ \texttt{RequestCorrelationMiddleware}), Pydantic v2 schema validation, and global exception handlers.
+  \item \textbf{Layer 3 -- Hybrid Multi-Agent \& Reliability Layer:} Coordinates de-identified cloud trace generation (\texttt{GroqCoordinator}), persistent priority task queuing (\texttt{TaskQueue}), local GPU clinical inference (\texttt{MedicalAnalyzer}, \texttt{HistorySummarizer}), deterministic policy evaluation (\texttt{PolicyEngine}), and fault-tolerant caregiver notification (\texttt{CaregiverNotifier}, \texttt{CircuitBreaker}, \texttt{DLQManager}).
+  \item \textbf{Layer 4 -- Data \& External Provider Layer:} MongoDB document store accessed through \texttt{AsyncMongoClient} (\texttt{db/client.py}) and 8 repository classes, with \texttt{FieldEncryptor} (Fernet) for sensitive fields and external dispatch via \texttt{GmailSmtpEmailProvider}, \texttt{SendGridEmailProvider}, \texttt{TwilioSMSProvider}, and \texttt{FCMPushProvider}.
+\end{itemize}
+
+\section{Software Architecture}
+The backend is modularized under \texttt{backend/app/} to separate concerns and allow independent unit/integration testing with mocked repositories and LLM clients:
+\begin{itemize}
+  \item \textbf{\texttt{app/core/} (Cross-Cutting Concerns):} \texttt{config.py} (Pydantic \texttt{BaseSettings}), \texttt{logging.py} (\texttt{structlog} with \texttt{\_filter\_sensitive\_data}), \texttt{privacy.py} (\texttt{DeIdentifier}, \texttt{PHIScanner}, \texttt{validate\_cloud\_payload}), \texttt{security.py} (JWT \& bcrypt), \texttt{encryption.py} (\texttt{FieldEncryptor} / \texttt{MultiFernet}), \texttt{rate\_limiter.py}, \texttt{security\_headers.py}, \texttt{audit.py}, \texttt{idempotency.py}, \texttt{middleware.py}, and \texttt{tracing.py}.
+  \item \textbf{\texttt{app/models/} (Domain Schemas):} Pydantic v2 create/update/DB/response models for \texttt{patient.py}, \texttt{medical\_record.py}, \texttt{vitals.py}, \texttt{alert.py}, \texttt{trace.py}, \texttt{policy\_rule.py}, \texttt{audit\_log.py}, \texttt{user.py}, and \texttt{common.py} (\texttt{PyObjectId}, \texttt{TimestampMixin}).
+  \item \textbf{\texttt{app/db/} (Data Access Layer):} \texttt{client.py} (\texttt{AsyncMongoClient} wrapping Motor for PyMongo-async migration readiness), \texttt{exceptions.py}, and 8 repositories (\texttt{patient\_repository.py}, \texttt{medical\_record\_repository.py}, \texttt{vitals\_repository.py}, \texttt{alert\_repository.py}, \texttt{policy\_repository.py}, \texttt{trace\_repository.py}, \texttt{audit\_repository.py}, \texttt{user\_repository.py}, \texttt{idempotency\_repository.py}).
+  \item \textbf{\texttt{app/services/} (Business \& Agent Logic):} \texttt{privacy\_filter.py}, \texttt{coordinator/} (\texttt{groq\_coordinator.py}, \texttt{prompts.py}), \texttt{local\_agents/} (\texttt{ollama\_client.py}, \texttt{medical\_analyzer.py}, \texttt{history\_summarizer.py}), \texttt{risk\_policy/policy\_engine.py}, \texttt{notifications/} (\texttt{caregiver\_notifier.py} \& \texttt{providers/}), \texttt{queue/} (\texttt{task\_queue.py}, \texttt{task\_schema.py}, \texttt{retry\_handler.py}, \texttt{dlq\_manager.py}), \texttt{circuit\_breaker.py}, \texttt{health\_service.py}, and \texttt{metrics.py}.
+  \item \textbf{\texttt{app/workers/} (Background Execution):} \texttt{analysis\_worker.py} and \texttt{summarization\_worker.py}.
+  \item \textbf{\texttt{app/api/v1/} (HTTP Presentation):} Route modules (\texttt{routes\_auth.py}, \texttt{routes\_patients.py}, \texttt{routes\_records.py}, \texttt{routes\_vitals.py}, \texttt{routes\_analysis.py}, \texttt{routes\_alerts.py}, \texttt{routes\_webhooks.py}, \texttt{routes\_admin.py}, \texttt{routes\_audit.py}, \texttt{routes\_health.py}, \texttt{routes\_metrics.py}), \texttt{auth\_dependencies.py}, \texttt{dependencies.py}, and \texttt{error\_handlers.py}.
+\end{itemize}
+
+\section{Hardware Architecture}
+The system is purely software-based and does not require custom embedded sensors in Phase-2; instead, it relies on standard workstation/server compute to host the local quantized clinical LLM alongside the web stack:
+\begin{itemize}
+  \item \textbf{Local Edge / Inference Node (Development \& Evaluation Target from \texttt{report.tex} \& \texttt{Readme.md}):}
+  \begin{itemize}
+    \item \textbf{GPU:} NVIDIA GeForce RTX 3070 Ti (8~GB VRAM) or equivalent CUDA/Apple Silicon accelerator capable of holding \texttt{medgemma:4b} in \texttt{Q4\_K\_M} 4-bit GGUF quantization ($\sim$2.49~GB weights + KV cache) entirely in VRAM without host RAM paging.
+    \item \textbf{CPU \& RAM:} Multi-core x86\_64 CPU (e.g., AMD Ryzen 7 5800X) with 16--32~GB DDR4 RAM to run FastAPI, Nginx, and Ollama concurrently.
+  \end{itemize}
+  \item \textbf{Containerized Runtime:} Linux/Windows Docker Desktop host running \texttt{ai\_medical\_backend} (\path{python:3.11-slim}, port 8000) and \texttt{ai\_medical\_frontend} (\texttt{nginx:1.27-alpine}, port 3000), bridging to host Ollama on \texttt{http://host.docker.internal:11434}.
+\end{itemize}
+
+\section{Data Flow and Processing Pipeline}
+Raw patient inputs never cross the external network boundary to cloud LLM APIs:
+\begin{enumerate}
+  \item \textbf{Intake \& Validation:} Client submits symptoms (\texttt{POST /api/v1/analyze/symptoms}), vitals (\texttt{POST /api/v1/vitals}), or history query (\texttt{POST /api/v1/analyze/history}). FastAPI validates Pydantic schemas, logs audit metadata (\texttt{AuditMiddleware} for patient/record paths), persists the task in MongoDB (\texttt{tasks} collection), and immediately returns \texttt{202 Accepted} with a \texttt{task\_id}.
+  \item \textbf{De-Identification Gate ($\mathcal{D}$ \& $\mathcal{S}$):} \texttt{AnalysisWorker} dequeues the task, loads \texttt{patient\_doc} locally from MongoDB, and invokes \texttt{PrivacyFilter.prepare\_coordinator\_context()}. \texttt{DeIdentifier} converts \texttt{dob} to a 10-year \texttt{age\_bracket} (e.g., \texttt{40-49}), maps specific \texttt{conditions} to broad clinical categories (\texttt{endocrine}, \texttt{cardiovascular}, \texttt{respiratory}, \texttt{mental\_health}, \texttt{musculoskeletal}, \texttt{renal}, \texttt{other}), counts medications, checks the allergy boolean flag, and maps free-text symptoms into category tags. \texttt{validate\_cloud\_payload()} runs \texttt{PHIScanner} regex checks; any detected SSN, phone, email, DOB, MRN, ZIP, or personal name raises \texttt{PHILeakageError} and aborts egress.
+  \item \textbf{Cloud Reasoning Trace Generation:} \texttt{GroqCoordinator} sends the de-identified prompt to Groq (\texttt{meta-llama/llama-4-scout-17b-16e-instruct}) with a 5~s timeout and up to 3 exponential-backoff retries, receiving a JSON \textit{Reasoning Trace} (\texttt{instructions}, \texttt{allowed\_data\_classes}, \texttt{focus\_areas}, 24-hour \texttt{expires\_at}). The trace is persisted in \texttt{reasoning\_traces} (with TTL auto-expiry).
+  \item \textbf{Local Clinical Inference (Edge PHI Zone):} \texttt{MedicalAnalyzer} (or \texttt{HistorySummarizer}) combines the \textit{Reasoning Trace} with full local PHI (\texttt{patient\_doc}, symptoms, or paginated records/vitals) and invokes \texttt{OllamaClient} (\texttt{medgemma:4b}) locally, producing structured JSON (\texttt{entities}, \texttt{risk\_level}, \texttt{recommendations}, \texttt{analysis\_text}).
+  \item \textbf{Persistence, Policy Evaluation \& Alerting:} \texttt{AnalysisWorker} updates the patient's latest medical record, passes \texttt{risk\_level} and \texttt{symptoms} through \texttt{PolicyEngine.evaluate()}, creates alerts in MongoDB if triggered, and dispatches sanitized notifications (only age + risk tier + trigger reason, zero patient name/PII) through \texttt{CaregiverNotifier}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, align=center},
+    bluebox/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, align=center},
+    container/.style={draw=diagborder, very thick, rounded corners=6pt, fill=white},
+    arr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, draw=diagborder},
+    darr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, dashed, draw=diagborder}
+  ]
+    % Left Container: Local Device
+    \draw[container] (-6.8, -2.9) rectangle (-0.8, 3.0);
+    \node[font=\small\bfseries] at (-3.8, 2.55) {USER'S DEVICE (LOCAL)};
+    \node[bluebox, minimum width=4.9cm, minimum height=1.75cm] (med) at (-3.8, 0.85) {Medical Analyzer Agent\\(MedGemma)\\entities, symptoms};
+    \node[box, minimum width=4.9cm, minimum height=1.75cm] (logs) at (-3.8, -1.65) {Patient logs and\\trend summaries\\(kept on device)};
+
+    % Right Container: Cloud
+    \draw[container] (0.8, -2.9) rectangle (6.8, 3.0);
+    \node[font=\small\bfseries] at (3.8, 2.55) {CLOUD};
+    \node[bluebox, minimum width=5.0cm, minimum height=1.25cm] (coord) at (3.8, 1.35) {LLM Coordinator\\(Gemini 2.0 Flash)};
+    \node[box, minimum width=5.0cm, minimum height=1.25cm] (cloud) at (3.8, -0.35) {Cloud Agent\\(emergency logic)};
+    \node[box, minimum width=5.0cm, minimum height=1.25cm] (notif) at (3.8, -2.0) {E-mail / SMS\\notification services};
+
+    % Internal vertical arrows
+    \draw[arr] (med.south) -- (logs.north);
+    \draw[arr] (coord.south) -- (cloud.north);
+    \draw[arr] (cloud.south) -- (notif.north);
+
+    % Cross-boundary arrows
+    \draw[arr] (1.3, 1.25) -- (-1.35, 1.25) node[midway, above=2pt, font=\scriptsize\itshape] {task};
+    \draw[darr] (-1.35, 0.45) -- (1.3, -0.35) node[midway, above=4pt, font=\scriptsize\itshape] {flag only};
+  \end{tikzpicture}
+  \caption{Data flow, PHI boundary, and processing pipeline}
+  \label{fig:data_flow}
+\end{figure}
+
+\section{AI / Machine Learning Model Design}
+Table~\ref{tab:ai_models} summarizes the AI/ML models and deterministic decision engines integrated across the hybrid forecasting and triage subsystem [4], [8], [11].
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{AI/ML models compared and utilized in the system}
+  \label{tab:ai_models}
+  \begin{tabularx}{\textwidth}{L{3.3cm} L{2.8cm} Y Y}
+    \toprule
+    \textbf{Model / Engine} & \textbf{Family / Type} & \textbf{Input Representation} & \textbf{Primary Purpose} \\
+    \midrule
+    \textbf{MedGemma-4B} (\texttt{medgemma:4b}, 3.9B, Q4\_K\_M) & Medical Domain LLM (local via Ollama) & Structured clinical prompt containing Reasoning Trace + unredacted local PHI (age, sex, conditions, medications, allergies, symptoms, vitals, history) & Local clinical entity extraction, symptom triage, risk tier classification (\texttt{low}/\texttt{medium}/\texttt{high}/\texttt{critical}), longitudinal history summarization \\
+    \addlinespace
+    \textbf{Llama-4 Scout} (\path{meta-llama/llama-4-scout-17b-16e-instruct}) & Cloud Reasoning LLM (Groq API, \texttt{GroqCoordinator}) & Strictly de-identified metadata JSON (\texttt{age\_bracket}, \texttt{condition\_categories}, \texttt{sex}, \texttt{medication\_count}, \texttt{has\_allergies}, \texttt{symptom\_categories}) & Intent planning and structured \textit{Reasoning Trace} generation (\texttt{instructions}, \texttt{allowed\_data\_classes}, \texttt{focus\_areas}) \\
+    \addlinespace
+    \textbf{GPT-OSS 120B} (\texttt{openai/gpt-oss-120b}) & Cloud Conversational LLM (Groq API, \texttt{groqService.js}) & Role-specific system prompt (\texttt{SymptomBot}, \texttt{CardioAgent}, \texttt{PharmaBot}, \texttt{TriageAgent}, \texttt{NutriBot}, \texttt{MindAgent}) + chat query & Direct frontend fallback chat when local backend/Ollama times out ($>10$~s) or is offline \\
+    \addlinespace
+    \textbf{Deterministic Risk Policy Engine} (\texttt{PolicyEngine}) & Rule-Based Clinical Decision Engine & \texttt{risk\_level}, raw \texttt{symptoms}, and recent patient record history & Deterministic trigger evaluation (\texttt{risk\_threshold}, \texttt{emergency\_pattern}, \texttt{consecutive\_high}) for caregiver alerts \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Mathematical Formulation of the PHI Boundary and Target Mapping:}
+Given a raw patient state tuple $P = \langle \mathcal{I}_{\text{PHI}}, \mathcal{M}_{\text{clin}}, \mathcal{V}_{\text{time}}, \mathcal{S}_{\text{curr}} \rangle$ (direct identifiers, clinical history, vitals, and symptoms), the \texttt{DeIdentifier} applies a lossy projection:
+\begin{equation}
+  \mathcal{D}(P) = \widetilde{P} = \langle \emptyset, \operatorname{Cat}(\mathcal{M}_{\text{clin}}), \operatorname{Agg}(\mathcal{V}_{\text{time}}), \operatorname{Mask}(\mathcal{S}_{\text{curr}}) \rangle
+\end{equation}
+The egress validator $\mathcal{S}(\widetilde{P})$ allows cloud transmission if and only if all regex detectors across SSN, phone, email, DOB, MRN, ZIP, and personal-name heuristics return empty matches. The cloud coordinator computes a reasoning trace $\mathcal{T} = f_{\text{Groq}}(\widetilde{P})$, and the local clinical model computes:
+\begin{equation}
+  \mathcal{A}_{\text{out}} = g_{\text{MedGemma}}(\mathcal{T}, P) = \langle \text{entities}, \text{risk\_level}, \text{recommendations}, \text{analysis\_text} \rangle
+\end{equation}
+entirely inside the edge boundary.
+
+\textbf{Inference and Fallback Workflow:}
+\begin{itemize}
+  \item \texttt{GroqCoordinator} invokes Groq chat completions at \texttt{temperature=0.2}, \texttt{max\_tokens=1024}, timeout \texttt{COORDINATOR\_TIMEOUT=5}~s, with up to 3 retries (\texttt{2**attempt} backoff). JSON responses wrapped in markdown fences are stripped and parsed; unparseable responses fall back safely to wrapping raw text as instructions.
+  \item \texttt{OllamaClient} invokes local \texttt{AsyncClient.chat()} against \texttt{medgemma:4b} with \texttt{options=\{"num\_predict": 2048\}} and configurable timeout (\texttt{OLLAMA\_TIMEOUT=10}~s in \texttt{config.py}). \texttt{MedicalAnalyzer} and \texttt{HistorySummarizer} parse JSON outputs and fall back to regex/keyword extraction (\texttt{\_extract\_risk\_from\_text}) if the local model returns unstructured prose.
+  \item On the frontend (\texttt{ChatArea.jsx} + \texttt{apiService.js}), symptom submissions poll \texttt{GET} \path{/api/v1/analysis/{task_id}} every 1.5~s up to an \texttt{ollamaTimeoutMs} cap of 10~s before transparently failing over to \texttt{groqService.js} (\texttt{openai/gpt-oss-120b}), and finally to static \texttt{AGENT\_RESPONSES} if offline.
+\end{itemize}
+
+\section{Database and Data Storage Design}
+The system uses \textbf{MongoDB} (Atlas or local instance) accessed asynchronously via \texttt{AsyncMongoClient} (\texttt{backend/app/db/client.py}, wrapping Motor 3.7.1 with configurable pool sizes \texttt{MONGODB\_MIN\_POOL\_SIZE=1}, \texttt{MONGODB\_MAX\_POOL\_SIZE=10}). Thirteen collections and automated startup indexes (\texttt{\_create\_indexes} in \texttt{backend/app/main.py}) are provisioned:
+\begin{enumerate}
+  \item \textbf{\texttt{patients}:} Patient demographics (\texttt{name}, \texttt{dob}, \texttt{sex}), \texttt{conditions}, \texttt{medications}, \texttt{allergies}, timestamps.
+  \item \textbf{\texttt{medical\_records}} \textit{(index: \texttt{patient\_id})}: Linked \texttt{patient\_id}, \texttt{symptoms}, \texttt{entities}, \texttt{analysis\_result}, \texttt{risk\_level} (\texttt{low}/\texttt{medium}/\texttt{high}/\texttt{critical}).
+  \item \textbf{\texttt{vitals}} \textit{(indexes: \texttt{patient\_id}, \texttt{created\_at})}: Time-series snapshots (\texttt{heart\_rate} 0--300~bpm, \texttt{blood\_pressure\_sys} 0--300, \texttt{blood\_pressure\_dia} 0--200, \texttt{spo2} 0--100\%, \texttt{temperature} 70.0--110.0~$^\circ$F).
+  \item \textbf{\texttt{tasks}} \textit{(indexes: \texttt{status}, \texttt{created\_at}, compound \texttt{(status, priority, created\_at)})}: Persistent async queue jobs (\texttt{task\_type}, \texttt{payload}, \texttt{priority} 0--3, \texttt{retries}, \texttt{max\_retries=3}, \texttt{result}, \texttt{error}, \texttt{trace\_id}).
+  \item \textbf{\texttt{reasoning\_traces}} \textit{(indexes: \texttt{task\_id}, \texttt{patient\_id}, TTL index on \texttt{expires\_at})}: Ephemeral 24-hour coordinator reasoning traces (\texttt{instructions}, \texttt{allowed\_data\_classes}, \texttt{origin}).
+  \item \textbf{\texttt{alerts}} \textit{(indexes: \texttt{patient\_id}, sparse \texttt{idempotency\_key}, \texttt{status})}: Triggered caregiver alerts with \texttt{severity}, \texttt{channels}, \texttt{delivery\_receipts[]}, \texttt{acknowledged\_at}, \texttt{acknowledged\_by}.
+  \item \textbf{\texttt{policy\_rules}} \textit{(indexes: unique \texttt{name}, \texttt{enabled})}: Configurable risk rules (\texttt{condition\_type}, \texttt{threshold\_params}, \texttt{action}, \texttt{dry\_run}, \texttt{version}).
+  \item \textbf{\texttt{notification\_dlq}} \textit{(indexes: \texttt{status}, \texttt{created\_at})}: Dead-letter queue entries for exhausted notification retries.
+  \item \textbf{\texttt{audit\_logs}} \textit{(indexes: \texttt{resource\_id}, \texttt{user\_id}, \texttt{timestamp})}: Immutable PHI access records (\texttt{user\_id}, \texttt{action}, \texttt{resource\_type}, \texttt{resource\_id}, \texttt{request\_id}, \texttt{ip\_address}).
+  \item \textbf{\texttt{users}} \textit{(unique index: \texttt{email})}, \textbf{\texttt{token\_blacklist}} \textit{(unique \texttt{jti}, TTL \texttt{expires\_at})}, and \textbf{\texttt{idempotency\_keys} / \texttt{idempotency\_store}} \textit{(unique \texttt{key}, TTL 24h)}.
+\end{enumerate}
+
+Application-level field encryption is provided by \texttt{FieldEncryptor} (\texttt{backend/app/core/encryption.py}) using \textbf{Fernet (AES-128-CBC + HMAC-SHA256)} with \texttt{MultiFernet} key rotation and \texttt{enc::} prefixing to prevent double-encryption and support graceful unencrypted migration.
+
+\section{Communication and Integration Design}
+\begin{itemize}
+  \item \textbf{Frontend $\leftrightarrow$ Backend:} JSON over HTTP/HTTPS REST (\texttt{apiService.js}) with \texttt{Authorization: Bearer <jwt>} headers, \texttt{X-Idempotency-Key} / \texttt{Idempotency-Key} headers on mutations, and \texttt{X-Request-ID} correlation headers.
+  \item \textbf{Backend $\leftrightarrow$ Queue/Workers:} In-process \texttt{asyncio.PriorityQueue} synchronized with MongoDB \texttt{tasks} collection; \texttt{AnalysisWorker} (default \texttt{WORKER\_CONCURRENCY=2}) and \texttt{SummarizationWorker} (1 instance) poll with 1.0~s timeout.
+  \item \textbf{Backend $\leftrightarrow$ LLMs:} \texttt{AsyncGroq} HTTPS client (\texttt{groq>=0.5.0}) to Groq Cloud API; \texttt{ollama.AsyncClient} HTTP client (\texttt{ollama==0.6.1}) to local Ollama (\texttt{http://localhost:11434} or \path{http://host.docker.internal:11434}).
+  \item \textbf{Backend $\leftrightarrow$ Notification Channels \& Webhooks:} Pluggable \texttt{NotificationProvider} interface (\texttt{GmailSmtpEmailProvider} over SSL port 465 / TLS via \texttt{asyncio.to\_thread}, \texttt{SendGridEmailProvider}, \texttt{TwilioSMSProvider}, \texttt{FCMPushProvider}) plus inbound delivery status webhooks (\path{/api/v1/webhooks/sms-status}, \path{/email-status}, \path{/push-status}) with HMAC signature support.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, align=center},
+    bluebox/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, align=center},
+    arr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, draw=diagborder},
+    biarr/.style={{Latex[length=2.0mm, width=1.5mm]}-{Latex[length=2.0mm, width=1.5mm]}, thick, draw=diagborder},
+    darr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, dashed, draw=diagborder}
+  ]
+    % Left: Frontend SPA
+    \node[box, minimum width=3.2cm, minimum height=1.5cm] (fe) at (-5.6, 0.4) {\textbf{Frontend SPA}\\React 19 + Vite\\\texttt{apiService.js}};
+
+    % Center: FastAPI Gateway
+    \node[bluebox, minimum width=3.5cm, minimum height=2.2cm] (be) at (-0.6, 0.4) {\textbf{FastAPI Gateway}\\11 Routers (38 APIs)\\Middleware \& Workers};
+
+    % Right: Downstream Services
+    \node[box, minimum width=4.0cm, minimum height=1.05cm] (mdb) at (5.1, 2.55) {\textbf{MongoDB}\\AsyncMongoClient (13 Coll.)};
+    \node[box, minimum width=4.0cm, minimum height=1.05cm] (oll) at (5.1, 1.1) {\textbf{Local Ollama}\\(\texttt{medgemma:4b} :11434)};
+    \node[bluebox, minimum width=4.0cm, minimum height=1.05cm] (groq) at (5.1, -0.35) {\textbf{Groq Cloud API}\\Llama-4 Scout (No PHI)};
+    \node[box, minimum width=4.0cm, minimum height=1.05cm] (notif) at (5.1, -1.8) {\textbf{Alert Channels}\\Gmail SMTP / SMS / Push};
+
+    % Connections using clean yshift offsets
+    \draw[biarr] (fe.east) -- (be.west) node[midway, above=2pt, font=\scriptsize\itshape, align=center] {REST + JWT\\Idempotency};
+    \draw[biarr] ([yshift=0.75cm]be.east) -- ++(0.65, 0) |- (mdb.west) node[pos=0.72, above=1pt, font=\scriptsize\itshape] {Motor / TLS};
+    \draw[biarr] ([yshift=0.25cm]be.east) -- ++(0.95, 0) |- (oll.west) node[pos=0.72, above=1pt, font=\scriptsize\itshape] {HTTP Local};
+    \draw[biarr] ([yshift=-0.25cm]be.east) -- ++(0.95, 0) |- (groq.west) node[pos=0.72, above=1pt, font=\scriptsize\itshape] {HTTPS (De-ID)};
+    \draw[arr] ([yshift=-0.75cm]be.east) -- ++(0.65, 0) |- (notif.west) node[pos=0.72, above=1pt, font=\scriptsize\itshape] {SMTP SSL :465};
+
+    % Inbound webhook feedback
+    \draw[darr] (notif.south) -- ++(0, -0.65) -| (be.south) node[pos=0.25, below=2pt, font=\scriptsize\itshape] {Inbound Delivery Webhooks (\texttt{POST /api/v1/webhooks/*-status})};
+  \end{tikzpicture}
+  \caption{Communication and multi-provider integration design}
+  \label{fig:comm_design}
+\end{figure}
+
+\section{Deployment Architecture}
+The application is packaged into two Docker images orchestrated by \texttt{docker-compose.yml}:
+\begin{enumerate}
+  \item \textbf{\texttt{ai\_medical\_backend} (\texttt{backend/Dockerfile}):} Built on \texttt{python:3.11-slim}, runs as non-root \texttt{appuser} (\texttt{uid 1001}), exposes port \texttt{8000}, executes \texttt{uvicorn app.main:app --host 0.0.0.0 --port 8000}, and includes a Docker \texttt{HEALTHCHECK} probing \texttt{http://localhost:8000/api/v1/health} every 30~s. Uses \texttt{extra\_hosts: host.docker.internal:host-gateway} so the container reaches Ollama running natively on the host GPU.
+  \item \textbf{\texttt{ai\_medical\_frontend} (\texttt{frontend/Dockerfile} + \texttt{frontend/nginx.conf}):} Multi-stage build (\texttt{node:20-alpine} builder compiling Vite bundle $\rightarrow$ \texttt{nginx:1.27-alpine} runtime serving static assets on port \texttt{80}, mapped to host \texttt{3000:80}). Configured with gzip compression, 1-year immutable asset caching, SPA \texttt{try\_files \$uri \$uri/ /index.html} fallback, and Nginx security headers (\texttt{X-Frame-Options}, \texttt{X-Content-Type-Options}, \texttt{Referrer-Policy}). Starts only after \texttt{backend} reports \texttt{service\_healthy}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, align=center},
+    bluebox/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, align=center},
+    container/.style={draw=diagborder, very thick, rounded corners=6pt, fill=white},
+    arr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, draw=diagborder},
+    darr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, dashed, draw=diagborder}
+  ]
+    % Browser
+    \node[box, minimum width=6.2cm, minimum height=0.95cm] (user) at (0, 4.3) {\textbf{Patient / Doctor / Admin Web Browser}};
+
+    % Docker Compose Host container
+    \draw[container] (-6.9, 0.55) rectangle (6.9, 3.15);
+    \node[font=\footnotesize\bfseries] at (0, 2.82) {DOCKER COMPOSE BRIDGE NETWORK (\texttt{docker-compose.yml})};
+
+    \node[box, minimum width=5.4cm, minimum height=1.55cm] (fe) at (-3.6, 1.55) {\textbf{\texttt{ai\_medical\_frontend}}\\\texttt{nginx:1.27-alpine} (Port 3000 $\rightarrow$ 80)\\React 19 Static Bundle + SPA Routing};
+    \node[bluebox, minimum width=5.4cm, minimum height=1.55cm] (be) at (3.6, 1.55) {\textbf{\texttt{ai\_medical\_backend}}\\\texttt{python:3.11-slim} / Uvicorn (:8000)\\Non-root \texttt{appuser}, Healthcheck 30 s};
+
+    \draw[darr] (fe.east) -- (be.west) node[midway, above=2pt, font=\scriptsize\itshape] {service\_healthy};
+
+    % Bottom Left: Host GPU Ollama
+    \draw[container] (-6.9, -2.5) rectangle (-1.1, -0.35);
+    \node[font=\footnotesize\bfseries] at (-4.0, -0.68) {HOST GPU RUNTIME};
+    \node[bluebox, minimum width=5.0cm, minimum height=1.25cm] (oll) at (-4.0, -1.65) {\textbf{Ollama Service (:11434)}\\Local \texttt{medgemma:4b} (Q4\_K\_M)\\NVIDIA RTX 3070 Ti (8 GB VRAM)};
+
+    % Bottom Right: External Cloud Services
+    \draw[container] (-0.5, -2.5) rectangle (6.9, -0.35);
+    \node[font=\footnotesize\bfseries] at (3.2, -0.68) {EXTERNAL CLOUD SERVICES (TLS)};
+    \node[box, minimum width=2.15cm, minimum height=1.25cm] (mdb) at (0.8, -1.65) {\textbf{MongoDB}\\Atlas DB};
+    \node[box, minimum width=2.15cm, minimum height=1.25cm] (groq) at (3.2, -1.65) {\textbf{Groq API}\\(No PHI)};
+    \node[box, minimum width=2.15cm, minimum height=1.25cm] (smtp) at (5.6, -1.65) {\textbf{Gmail}\\SMTP :465};
+
+    % Arrows from Browser
+    \draw[arr] (-2.2, 3.82) -- (-2.2, 3.15) node[midway, left=3pt, font=\scriptsize\itshape] {HTTP :3000};
+    \draw[arr] (2.2, 3.82) -- (2.2, 3.15) node[midway, right=3pt, font=\scriptsize\itshape] {REST :8000};
+
+    % Arrows from Backend to Host & Cloud
+    \draw[arr] (1.8, 0.77) -- (1.8, 0.1) -| (-4.0, -0.35) node[pos=0.25, above=1pt, font=\scriptsize\itshape] {\texttt{host.docker.internal:11434}};
+    \draw[arr] (3.2, 0.77) -- (3.2, -0.35) node[midway, right=3pt, font=\scriptsize\itshape] {HTTPS / SMTPS};
+  \end{tikzpicture}
+  \caption{Containerized deployment architecture (\texttt{docker-compose.yml})}
+  \label{fig:deploy_arch}
+\end{figure}
+
+\section{Design Decisions and Technical Trade-offs}
+\begin{itemize}
+  \item \textbf{Hybrid Split-Brain (Groq Coordinator + Local MedGemma) vs.\ Pure Cloud or Pure Edge:} Pure cloud exposes raw PHI; pure edge struggles with complex multi-task orchestration on 8~GB VRAM. Splitting trace generation (cloud) from clinical inference (local) guarantees zero PHI egress while keeping local GPU footprint at $\sim$2.5~GB (\texttt{Q4\_K\_M}), at the trade-off of requiring a local Ollama runtime alongside internet access for the cloud coordinator.
+  \item \textbf{Groq Migration vs.\ Google Gemini (\texttt{google-genai}):} Commits \texttt{58d1262} and \texttt{4019e8d} migrated the backend coordinator and frontend chat fallback from Gemini to Groq (\path{meta-llama/llama-4-scout-17b-16e-instruct} and \texttt{openai/gpt-oss-120b}) for lower inference latency and reliable free-tier rate limits. Trade-off: legacy references/packages (\texttt{@google/genai} in \texttt{frontend/package.json} and Gemini comments in docs) remain in the repository.
+  \item \textbf{MongoDB-Backed \path{asyncio.PriorityQueue} vs.\ Celery/RabbitMQ:} Using an internal \path{asyncio.PriorityQueue} backed by MongoDB \texttt{tasks} persistence eliminates external broker operational overhead for single-node deployments while supporting priority ordering (\texttt{URGENT=0} to \texttt{LOW=3}) and startup crash recovery (\texttt{recover\_pending()}). Trade-off: horizontal multi-container worker scaling would require migrating \texttt{TaskQueue} to Redis/RabbitMQ.
+  \item \textbf{\texttt{AsyncMongoClient} Abstraction over Motor:} Wrapping Motor in \texttt{backend/app/db/client.py} isolates all driver-specific imports so the upcoming removal of Motor (May 14, 2026) only requires editing a single file to adopt PyMongo's native async API.
+  \item \textbf{Non-Blocking \texttt{REQUIRE\_AUTH} Flag for Development/Demo Ergonomics:} \texttt{Settings.REQUIRE\_AUTH} defaults to \texttt{False} in development so demo roles and automated API integration tests operate seamlessly, while production checklists (\texttt{docs/DEPLOYMENT\_CHECKLIST.md}) mandate \texttt{REQUIRE\_AUTH=True}.
+\end{itemize}
+
+\section{Technology Stack (End-to-End)}
+Table~\ref{tab:tech_stack} lists the end-to-end technology stack across all layers of the application.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{End-to-end technology stack}
+  \label{tab:tech_stack}
+  \begin{tabularx}{\textwidth}{L{2.9cm} L{3.5cm} L{3.8cm} Y}
+    \toprule
+    \textbf{Layer} & \textbf{Technology / Tool} & \textbf{Version / Configuration} & \textbf{Purpose} \\
+    \midrule
+    Programming Languages & Python, JavaScript (ES Modules) & Python 3.10--3.12 (Docker: 3.11-slim), Node 20 & Backend services, workers, tests, and React SPA \\
+    Frontend UI \& Charts & React, React Router, Recharts, Vite & React \texttt{\^{}19.2.4}, \texttt{react-router-dom \^{}7.14.0}, \texttt{recharts \^{}3.8.1}, Vite \texttt{\^{}8.0.4} & Multi-role healthcare UI, vitals charts, i18n (\texttt{en}/\texttt{hi}/\texttt{kn}) \\
+    Backend / API & FastAPI, Uvicorn, Pydantic & \texttt{fastapi==0.115.12}, \texttt{uvicorn==0.34.2}, \texttt{pydantic==2.11.1} & Async REST API, OpenAPI docs, validation, middleware \\
+    Database / Storage & MongoDB, Motor, PyMongo & \texttt{motor==3.7.1}, \texttt{pymongo[srv]==4.12.1} & Document persistence across 13 collections + TTL indexes \\
+    AI / LLM Inference & Ollama (\texttt{medgemma:4b}), Groq SDK & \texttt{ollama==0.6.1}, \texttt{groq>=0.5.0} & Local PHI clinical analysis \& cloud de-identified trace routing \\
+    Security \& Crypto & python-jose, passlib, bcrypt, cryptography & \texttt{python-jose==3.4.0}, \texttt{passlib==1.7.4}, \texttt{bcrypt==4.3.0} & JWT HS256 auth, bcrypt hashing, Fernet field encryption \\
+    Notifications & Gmail SMTP, Nodemailer, Twilio/SendGrid/FCM adapters & \texttt{nodemailer} (\texttt{scripts/nodemailer\_alerts}), \texttt{email\_provider.py} & Caregiver alert dispatch and delivery status tracking \\
+    Observability \& QA & structlog, OpenTelemetry, pytest, flake8, mypy, black, ESLint & \texttt{structlog==25.1.0}, \path{opentelemetry-*==1.28.1}, \texttt{pytest==8.3.5} & Structured logs, tracing, Prometheus metrics, automated testing \\
+    DevOps / Deployment & Docker, Docker Compose, Nginx, GitHub Actions & \texttt{docker-compose.yml}, \texttt{nginx:1.27-alpine}, \path{.github/workflows/ci.yml} & Containerization, reverse proxy, CI lint/type/test pipeline \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 5
+% ------------------------------------------------------------------------------
+\chapter{Functional Requirements for the System}
+
+\section{Functional Requirements}
+Table~\ref{tab:fr} lists the SMART-compliant functional requirements of the system along with their expected observable outcomes and verification test case identifiers.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Functional requirements}
+  \label{tab:fr}
+  \begin{tabularx}{\textwidth}{L{1.1cm} Y Y L{1.5cm}}
+    \toprule
+    \textbf{Req.\ ID} & \textbf{Functional Requirement Description (SMART Compliant)} & \textbf{Expected Outcome} & \textbf{Test Case ID} \\
+    \midrule
+    \textbf{FR1} & The system shall authenticate users via email/password login (\texttt{POST /api/v1/auth/login}), issue HS256 JWT access/refresh tokens, and enforce role-based access (\texttt{patient}, \texttt{caregiver}, \texttt{doctor}, \texttt{admin}) including token revocation on logout. & Valid credentials return a \texttt{TokenPair} (15-min access, 7-day refresh); revoked/forged tokens or unauthorized roles receive HTTP \texttt{401}/\texttt{403}. & \texttt{TC-FR1} \\
+    \addlinespace
+    \textbf{FR2} & The system shall provide full CRUD and paginated search endpoints for patient profiles (\texttt{/api/v1/patients}), medical records (\texttt{/api/v1/records}), and physiological vitals (\texttt{/api/v1/vitals}, \path{/api/v1/patients/{id}/vitals}) with Pydantic validation and \texttt{X-Idempotency-Key} deduplication. & Validated documents are persisted in MongoDB; duplicate idempotent requests return cached responses without creating duplicate records. & \texttt{TC-FR2} \\
+    \addlinespace
+    \textbf{FR3} & The system shall de-identify all patient context and symptom text via \texttt{PrivacyFilter} / \texttt{DeIdentifier} and validate outbound payloads via \texttt{PHIScanner} prior to invoking \texttt{GroqCoordinator}. & Outbound cloud payloads contain only categorical metadata; any payload containing SSN, phone, email, DOB, MRN, ZIP, or names raises \texttt{PHILeakageError}. & \texttt{TC-FR3} \\
+    \addlinespace
+    \textbf{FR4} & The system shall accept symptom analysis, history summarization, and vitals analysis requests asynchronously (\texttt{POST /api/v1/analyze/symptoms}, \texttt{/history}, \texttt{/vitals}), returning HTTP \texttt{202 Accepted} with a \texttt{task\_id} processed by background workers (\texttt{AnalysisWorker}, \texttt{SummarizationWorker}). & Tasks transition \texttt{queued} $\rightarrow$ \texttt{processing} $\rightarrow$ \texttt{completed} (or \texttt{failed}/\texttt{dead\_letter}), storing extracted entities, risk level, recommendations, and reasoning trace ID. & \texttt{TC-FR4} \\
+    \addlinespace
+    \textbf{FR5} & The system shall evaluate completed analysis results against configurable rules in \texttt{PolicyEngine} (\texttt{risk\_threshold}, \texttt{emergency\_pattern}, \texttt{consecutive\_high}) and dispatch sanitized caregiver alerts via \texttt{CaregiverNotifier} with idempotency keys and delivery receipts. & Matching rules create alerts in MongoDB, send sanitized notifications (e.g., via \texttt{GmailSmtpEmailProvider}), and record per-channel \texttt{DeliveryReceipt} entries. & \texttt{TC-FR5} \\
+    \addlinespace
+    \textbf{FR6} & The system shall support caregiver alert acknowledgement (\texttt{PUT /api/v1/alerts/\{id\}/acknowledge}), inbound provider delivery webhooks (\path{/api/v1/webhooks/*-status}), and admin operational endpoints (\texttt{/api/v1/admin/*}). & Acknowledged alerts update status/timestamp; webhooks append delivery receipts; admins can inspect queue depth, failed alerts, and retry DLQ items. & \texttt{TC-FR6} \\
+    \addlinespace
+    \textbf{FR7} & The system shall record immutable audit logs for all requests to \path{/api/v1/patients/**} and \path{/api/v1/records/**} via \texttt{AuditMiddleware} and expose paginated queries at \texttt{GET /api/v1/audit/patient/\{patient\_id\}}. & Every PHI read/write/delete stores \texttt{user\_id}, \texttt{action}, \texttt{resource\_type}, \texttt{resource\_id}, \texttt{request\_id}, and \texttt{ip\_address} without logging request bodies. & \texttt{TC-FR7} \\
+    \addlinespace
+    \textbf{FR8} & The React frontend shall provide role-based views (Patient Dashboard with Recharts vitals \& symptom chips, AI Chat with MedGemma-to-Groq fallback, Doctor Dashboard with prescribing, Admin Dashboard, and 5-second SOS modal) in English, Hindi, and Kannada. & Users can log in, view/log vitals, chat with 6 specialized agents, manage prescriptions/records, and trigger SOS alerts with automatic offline fallback. & \texttt{TC-FR8} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Functional Test Scenarios}
+Table~\ref{tab:fr_tests} defines the functional test scenarios mapped to FR1 through FR8.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Functional test scenarios}
+  \label{tab:fr_tests}
+  \begin{tabularx}{\textwidth}{L{1.6cm} L{1.1cm} Y Y}
+    \toprule
+    \textbf{Test Case ID} & \textbf{Req.\ ID} & \textbf{Test Case Description} & \textbf{Expected Result} \\
+    \midrule
+    \textbf{TC-FR1} & FR1 & Register user, login via \texttt{POST /api/v1/auth/login}, access protected admin endpoint as patient vs.\ admin, and call \texttt{POST /api/v1/auth/logout}. & Patient receives \texttt{403} on admin routes; admin receives \texttt{200}; logged-out JTI is stored in \texttt{token\_blacklist} and rejected (\texttt{401}). \\
+    \addlinespace
+    \textbf{TC-FR2} & FR2 & Submit \texttt{POST /api/v1/patients} with valid data and repeated \texttt{X-Idempotency-Key}, then submit \texttt{POST /api/v1/vitals} and \texttt{POST /api/v1/records}. & Returns \texttt{201 Created} once, cached response on replay, and \texttt{422} for future DOB or invalid \texttt{ObjectId}. \\
+    \addlinespace
+    \textbf{TC-FR3} & FR3 & Invoke \texttt{PrivacyFilter.prepare\_coordinator\_context()} with raw patient PII (\texttt{"John Smith"}, \texttt{"123-45-6789"}, \texttt{"03/15/1985"}) and run \texttt{validate\_cloud\_payload()}. & Output contains \texttt{age\_bracket}, \texttt{condition\_categories}, \texttt{symptoms\_in\_categories}; raw PII injection raises \texttt{PHILeakageError}. \\
+    \addlinespace
+    \textbf{TC-FR4} & FR4 & Call \texttt{POST /api/v1/analyze/symptoms}, inspect \texttt{202} response \texttt{task\_id}, execute \texttt{AnalysisWorker.\_process\_task()}, and poll \texttt{GET /api/v1/analysis/\{task\_id\}}. & Task completes with \texttt{entities}, \texttt{risk\_level}, \texttt{recommendations}, and linked \texttt{trace\_id}; record is updated in \texttt{medical\_records}. \\
+    \addlinespace
+    \textbf{TC-FR5} & FR5 & Trigger \texttt{PolicyEngine.evaluate()} with \texttt{risk\_level="critical"} and \texttt{"chest pain, shortness of breath"}, then dispatch via \texttt{CaregiverNotifier}. & Both threshold and emergency rules trigger; alert created; \texttt{GmailSmtpEmailProvider} dispatches sanitized email without patient name/PII. \\
+    \addlinespace
+    \textbf{TC-FR6} & FR6 & Call \texttt{PUT /api/v1/alerts/\{id\}/acknowledge}, \texttt{POST} \path{/api/v1/webhooks/sms-status}, and \texttt{POST} \path{/api/v1/admin/dlq/retry/{dlq_id}} with admin JWT. & Alert marks \texttt{acknowledged\_by}; webhook updates receipt; DLQ manager marks item retried. \\
+    \addlinespace
+    \textbf{TC-FR7} & FR7 & Perform \texttt{GET}/\texttt{POST} on \texttt{/api/v1/patients} and query \texttt{GET} \path{/api/v1/audit/patient/{id}}. & \texttt{AuditMiddleware} writes metadata-only audit document containing correlation \texttt{request\_id} and \texttt{user\_id}. \\
+    \addlinespace
+    \textbf{TC-FR8} & FR8 & Open frontend (\texttt{http://localhost:3000}), authenticate as Patient/Doctor/Admin, submit symptom chat, log vitals, and trigger SOS modal. & Dashboard renders Recharts vitals trend; \texttt{ChatArea} polls backend and falls back to Groq after 10~s timeout; SOS modal dispatches critical alert. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 6
+% ------------------------------------------------------------------------------
+\chapter{Non-Functional Requirements (NFR) for the System}
+
+\section{Non-Functional Requirements}
+Table~\ref{tab:nfr} defines the privacy, performance, reliability, security, maintainability, and observability requirements of the system.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Non-functional requirements}
+  \label{tab:nfr}
+  \begin{tabularx}{\textwidth}{L{1.1cm} L{2.2cm} Y Y L{1.7cm}}
+    \toprule
+    \textbf{Req.\ ID} & \textbf{Category} & \textbf{NFR Description (SMART Compliant)} & \textbf{Acceptance Criteria} & \textbf{Test Case ID} \\
+    \midrule
+    \textbf{NFR1} & Privacy \& Compliance & The system shall enforce zero raw PHI exposure across cloud LLM APIs, external notification bodies, and application logs. & 0\% PHI leakage across \texttt{PHIScanner} validation tests; \texttt{\_filter\_sensitive\_data} redacts API keys, passwords, and JWTs in \texttt{structlog}. & \texttt{TC-NFR1} \\
+    \addlinespace
+    \textbf{NFR2} & Performance \& Latency & The API shall return non-blocking \texttt{202 Accepted} responses for AI analysis tasks and cache dependency health checks for 10~s. & API intake latency target $< 1.5$~s at p95 (\texttt{load\_test.py}); \texttt{HealthService} TTL cache = 10.0~s; coordinator timeout = 5~s. & \texttt{TC-NFR2} \\
+    \addlinespace
+    \textbf{NFR3} & Reliability \& Fault Tolerance & The system shall isolate external provider failures using 3-state \texttt{CircuitBreaker} instances, retry transient failures with exponential backoff, and recover in-flight tasks after restarts. & Circuit opens after 5 consecutive failures (\texttt{recovery\_timeout=10.0~s}); 3 retries before DLQ; \texttt{recover\_pending()} re-queues interrupted \texttt{processing} tasks. & \texttt{TC-NFR3} \\
+    \addlinespace
+    \textbf{NFR4} & Security \& Hardening & The system shall protect data at rest and in transit, sanitize inputs against NoSQL/XSS/path traversal attacks, enforce rate limits, and attach security headers. & Fernet encryption (\texttt{enc::}) on PHI fields; \texttt{RateLimitMiddleware} (100/min login, 1000/min API); CSP, \texttt{X-Frame-Options: DENY}, \texttt{nosniff}, HSTS (prod). & \texttt{TC-NFR4} \\
+    \addlinespace
+    \textbf{NFR5} & Maintainability \& Testability & The system shall isolate driver, coordinator, and provider dependencies behind repository/adapter abstractions with strict typing (\texttt{mypy}) and automated test coverage. & Motor isolated in \texttt{db/client.py}; 436 automated tests across 5 test suites (\texttt{unit}, \texttt{integration}, \texttt{security}, \texttt{privacy}, \texttt{chaos}); CI enforces $\ge 70\%$ unit coverage. & \texttt{TC-NFR5} \\
+    \addlinespace
+    \textbf{NFR6} & Observability & The system shall expose machine-readable health probes, Prometheus metrics, structured logs, and optional OpenTelemetry distributed traces. & \texttt{GET} \path{/api/v1/health/dependencies} returns 200/503 per dependency; \texttt{GET /api/v1/metrics} returns Prometheus exposition text; \texttt{X-Request-ID} propagated. & \texttt{TC-NFR6} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Non-Functional Requirement Test Scenarios}
+Table~\ref{tab:nfr_tests} lists the test scenarios used to verify NFR1 through NFR6.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Non-functional requirement test scenarios}
+  \label{tab:nfr_tests}
+  \begin{tabularx}{\textwidth}{L{1.8cm} L{1.2cm} Y Y}
+    \toprule
+    \textbf{Test Case ID} & \textbf{Req.\ ID} & \textbf{Test Case Description} & \textbf{Expected Result} \\
+    \midrule
+    \textbf{TC-NFR1} & NFR1 & Execute \texttt{tests/privacy/test\_privacy\_validation.py} and \texttt{tests/unit/test\_privacy.py} (PHI patterns, de-identification, log redaction). & All PHI patterns blocked (\texttt{PHILeakageError}); sensitive log keys \& JWTs replaced with \texttt{[REDACTED]}. \\
+    \addlinespace
+    \textbf{TC-NFR2} & NFR2 & Run \texttt{backend/tests/performance/load\_test.py} (100 concurrent simulated users, 1000 requests) and verify \texttt{HealthService} cache TTL. & Reports p50/p95/p99 intake latency (target p95 $< 1.5$~s, p99 $< 5.0$~s); cached health check avoids redundant external calls within 10~s. \\
+    \addlinespace
+    \textbf{TC-NFR3} & NFR3 & Execute \texttt{tests/unit/test\_circuit\_breaker.py}, \texttt{test\_retry\_logic.py}, \texttt{tests/chaos/test\_failure\_modes.py}, and \texttt{test\_reliability\_scenarios.py}. & Circuit breaker transitions \texttt{CLOSED} $\rightarrow$ \texttt{OPEN} $\rightarrow$ \texttt{HALF\_OPEN} $\rightarrow$ \texttt{CLOSED}; 100 concurrent alerts and intermittent failures complete without data loss. \\
+    \addlinespace
+    \textbf{TC-NFR4} & NFR4 & Execute \texttt{tests/security/test\_authz.py}, \texttt{test\_injection\_prevention.py}, \texttt{test\_pen\_scenarios.py}, and \texttt{test\_rate\_limiting.py}. & NoSQL operators, XSS payloads, path traversals, and forged JWTs are rejected; login bursts return HTTP \texttt{429} with \texttt{Retry-After}. \\
+    \addlinespace
+    \textbf{TC-NFR5} & NFR5 & Inspect repository boundaries and run \texttt{flake8}, \texttt{mypy}, \texttt{black}, and \texttt{pytest} CI gates. & Dependencies cleanly decoupled; unit/privacy/security/integration/chaos tests organized into modular suites. \\
+    \addlinespace
+    \textbf{TC-NFR6} & NFR6 & Query \texttt{/api/v1/health}, \texttt{/api/v1/health/dependencies}, \texttt{/api/v1/metrics}, and \texttt{/api/v1/metrics/summary}. & Returns structured JSON/Prometheus metrics including queue length, delivery success rates, and circuit breaker states. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 7
+% ------------------------------------------------------------------------------
+\chapter{Implementation and Integration Details}
+
+\section{Module-Wise Implementation of Functional Requirements}
+Table~\ref{tab:fr_impl} maps each functional requirement to its implementing modules, core algorithms/techniques, and completion status, while Fig.~\ref{fig:module_workflow} summarizes the interaction between frontend, API, and async worker modules.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Module-wise implementation of functional requirements}
+  \label{tab:fr_impl}
+  \begin{tabularx}{\textwidth}{L{1.0cm} Y Y L{2.7cm}}
+    \toprule
+    \textbf{FR ID} & \textbf{Implemented in Modules} & \textbf{Important Algorithm / Technique} & \textbf{Status} \\
+    \midrule
+    \textbf{FR1} & \texttt{app/core/security.py}, \texttt{routes\_auth.py}, \texttt{auth\_dependencies.py}, \texttt{models/user.py}, \texttt{user\_repository.py} & HS256 JWT signing with unique \texttt{jti}, bcrypt password hashing (\texttt{passlib}), MongoDB \texttt{token\_blacklist} with TTL expiry, RBAC dependencies & Fully \\
+    \addlinespace
+    \textbf{FR2} & \texttt{routes\_patients.py}, \texttt{routes\_records.py}, \texttt{routes\_vitals.py}, \texttt{models/*}, \texttt{repositories/*}, \texttt{idempotency.py} & Pydantic v2 field validation, paginated MongoDB queries, \texttt{X-Idempotency-Key} response caching with 24h TTL & Fully \\
+    \addlinespace
+    \textbf{FR3} & \texttt{app/core/privacy.py}, \texttt{services/privacy\_filter.py}, \texttt{coordinator/prompts.py} & 10-year age bracketing, condition category mapping, keyword symptom categorization, regex \texttt{PHIScanner} + \texttt{\_NAME\_EXCLUSIONS} gate & Fully \\
+    \addlinespace
+    \textbf{FR4} & \texttt{routes\_analysis.py}, \texttt{groq\_coordinator.py}, \texttt{local\_agents/*}, \texttt{task\_queue.py}, \texttt{workers/*} & Priority heap (\texttt{asyncio.PriorityQueue}) + MongoDB persistence, 5~s-timeout Groq trace generation, Ollama \texttt{medgemma:4b} inference with JSON fallback & Fully \\
+    \addlinespace
+    \textbf{FR5} & \texttt{policy\_engine.py}, \texttt{caregiver\_notifier.py}, \texttt{email\_provider.py}, \texttt{sms\_provider.py}, \texttt{push\_provider.py} & Multi-rule evaluation (\texttt{risk\_threshold}, \texttt{emergency\_pattern}, \texttt{consecutive\_high}), \texttt{asyncio.to\_thread} Gmail SMTP SSL dispatch, sanitized templates & Partially \textit{(Gmail live; SMS, SendGrid, FCM stubbed)} \\
+    \addlinespace
+    \textbf{FR6} & \texttt{routes\_alerts.py}, \texttt{routes\_webhooks.py}, \texttt{routes\_admin.py}, \texttt{dlq\_manager.py}, \texttt{retry\_handler.py} & HMAC-ready delivery status webhooks, exponential backoff (5~s $\times 2^{\text{attempt}}$, 3$\times$ for rate limits), DLQ management \& manual retry & Fully \\
+    \addlinespace
+    \textbf{FR7} & \texttt{app/core/audit.py}, \texttt{audit\_repository.py}, \texttt{routes\_audit.py}, \texttt{models/audit\_log.py} & Starlette \texttt{BaseHTTPMiddleware} intercepting \texttt{/api/v1/patients} and \texttt{/api/v1/records} (\texttt{status < 500}), logging metadata without body & Fully \\
+    \addlinespace
+    \textbf{FR8} & \texttt{AppContext.jsx}, \texttt{apiService.js}, \texttt{groqService.js}, \texttt{components/Views/*}, \texttt{components/Layout/*} & React Context state + \texttt{localStorage} persistence, Recharts line graphs, 10~s Ollama polling failover to Groq (\texttt{openai/gpt-oss-120b}), 5~s SOS countdown & Fully \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, align=center},
+    bluebox/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, align=center},
+    container/.style={draw=diagborder, very thick, rounded corners=6pt, fill=white},
+    arr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, draw=diagborder}
+  ]
+    % Tier 1: Frontend
+    \draw[container] (-7.1, 3.6) rectangle (7.1, 5.75);
+    \node[font=\footnotesize\bfseries] at (0, 5.42) {REACT FRONTEND (\texttt{frontend/src/})};
+    \node[box, minimum width=3.1cm, minimum height=1.15cm] (f1) at (-5.1, 4.45) {\texttt{AppContext.jsx}\\\& \texttt{apiService.js}};
+    \node[box, minimum width=3.1cm, minimum height=1.15cm] (f2) at (-1.7, 4.45) {Patient / Doctor /\\Admin Views};
+    \node[bluebox, minimum width=3.1cm, minimum height=1.15cm] (f3) at (1.7, 4.45) {\texttt{ChatArea.jsx}\\(10 s Fallback)};
+    \node[box, minimum width=3.1cm, minimum height=1.15cm] (f4) at (5.1, 4.45) {\texttt{SOSModal.jsx}\\\& \texttt{AlertsPanel.jsx}};
+
+    % Tier 2: FastAPI Routers
+    \draw[container] (-7.1, 0.45) rectangle (7.1, 2.6);
+    \node[font=\footnotesize\bfseries] at (0, 2.27) {FASTAPI API LAYER (\texttt{backend/app/api/v1/})};
+    \node[box, minimum width=3.1cm, minimum height=1.15cm] (r1) at (-5.1, 1.3) {\texttt{routes\_auth}\\(JWT \& RBAC)};
+    \node[box, minimum width=3.1cm, minimum height=1.15cm] (r2) at (-1.7, 1.3) {\texttt{patients / records}\\\texttt{/ vitals} CRUD};
+    \node[bluebox, minimum width=3.1cm, minimum height=1.15cm] (r3) at (1.7, 1.3) {\texttt{routes\_analysis}\\(\texttt{202 Accepted})};
+    \node[box, minimum width=3.1cm, minimum height=1.15cm] (r4) at (5.1, 1.3) {\texttt{alerts / webhooks}\\\texttt{/ admin / audit}};
+
+    % Tier 3: Pipeline & Workers
+    \draw[container] (-7.1, -2.75) rectangle (7.1, -0.55);
+    \node[font=\footnotesize\bfseries] at (0, -0.88) {ASYNC AGENT \& NOTIFICATION PIPELINE (\texttt{services/} \& \texttt{workers/})};
+    \node[box, minimum width=3.0cm, minimum height=1.15cm] (p1) at (-5.15, -1.85) {\texttt{TaskQueue}\\\& Workers};
+    \node[bluebox, minimum width=3.0cm, minimum height=1.15cm] (p2) at (-1.72, -1.85) {\texttt{PrivacyFilter}\\$\rightarrow$ \texttt{GroqCoord.}};
+    \node[bluebox, minimum width=3.0cm, minimum height=1.15cm] (p3) at (1.72, -1.85) {\texttt{MedicalAnalyzer}\\(\texttt{medgemma:4b})};
+    \node[box, minimum width=3.0cm, minimum height=1.15cm] (p4) at (5.15, -1.85) {\texttt{PolicyEngine}\\\& \texttt{Notifier}};
+
+    % Vertical inter-tier arrows
+    \draw[arr] (f1.south) -- (r1.north);
+    \draw[arr] (f2.south) -- (r2.north);
+    \draw[arr] (f3.south) -- (r3.north);
+    \draw[arr] (f4.south) -- (r4.north);
+    \draw[arr] (r3.south) -- ++(0, -0.45) -| (p1.north);
+
+    % Horizontal pipeline arrows
+    \draw[arr] (p1.east) -- (p2.west);
+    \draw[arr] (p2.east) -- (p3.west);
+    \draw[arr] (p3.east) -- (p4.west);
+
+    % Fallback note
+    \node[font=\scriptsize\itshape, align=center] at (1.7, 3.1) {Offline / $>10$ s Timeout $\rightarrow$ \texttt{groqService.js}};
+  \end{tikzpicture}
+  \caption{Major backend and frontend module interaction workflow}
+  \label{fig:module_workflow}
+\end{figure}
+
+\section{Non-Functional Requirement Implementation}
+Table~\ref{tab:nfr_impl} summarizes the implementation mechanisms for NFR1 through NFR6.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Implementation of non-functional requirements}
+  \label{tab:nfr_impl}
+  \begin{tabularx}{\textwidth}{L{1.2cm} Y Y L{1.6cm}}
+    \toprule
+    \textbf{NFR ID} & \textbf{Implemented in Modules} & \textbf{Technique / Mechanism} & \textbf{Status} \\
+    \midrule
+    \textbf{NFR1} & \texttt{privacy.py}, \texttt{privacy\_filter.py}, \texttt{logging.py}, \texttt{caregiver\_notifier.py} & \texttt{PHIScanner} pre-egress blocking (\texttt{PHILeakageError}), \texttt{structlog} \texttt{\_filter\_sensitive\_data} processor, de-identified caregiver alert templates & Fully \\
+    \addlinespace
+    \textbf{NFR2} & \texttt{routes\_analysis.py}, \texttt{health\_service.py}, \texttt{groq\_coordinator.py} & Non-blocking \texttt{202 Accepted} enqueueing, 10~s \texttt{HealthService} TTL cache, 5~s Groq timeout, 10~s Ollama timeout & Fully \\
+    \addlinespace
+    \textbf{NFR3} & \texttt{circuit\_breaker.py}, \texttt{task\_queue.py}, \texttt{retry\_handler.py}, \texttt{dlq\_manager.py} & Three-state \texttt{CircuitBreaker} registry (\texttt{twilio}, \texttt{sendgrid}, \texttt{fcm}, \texttt{ollama}), \texttt{asyncio.Lock} state guards, \texttt{recover\_pending()} startup scan & Fully \\
+    \addlinespace
+    \textbf{NFR4} & \texttt{encryption.py}, \texttt{rate\_limiter.py}, \texttt{security\_headers.py}, \texttt{main.py} & \texttt{FieldEncryptor} (Fernet \texttt{enc::}), sliding-window \texttt{RateLimitMiddleware}, strict CORS in production, CSP/HSTS/\texttt{X-Frame-Options} headers & Fully \\
+    \addlinespace
+    \textbf{NFR5} & \texttt{db/client.py}, \texttt{db/repositories/*}, \texttt{pyproject.toml}, \texttt{.github/workflows/ci.yml} & Repository pattern, \texttt{AsyncMongoClient} Motor abstraction, \texttt{mypy} strict type config, 5-tier \texttt{pytest} suite & Fully \\
+    \addlinespace
+    \textbf{NFR6} & \texttt{middleware.py}, \texttt{tracing.py}, \texttt{metrics.py}, \texttt{routes\_health.py}, \texttt{routes\_metrics.py} & \texttt{X-Request-ID} correlation contextvars, Prometheus exposition text (\texttt{/api/v1/metrics}), OpenTelemetry FastAPI/PyMongo/HTTPX instrumentation & Fully \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Integration Details}
+
+\subsection{API Integration}
+The FastAPI service exposes \textbf{38 REST endpoints} across 11 router modules under \texttt{/api/v1}, summarized in Table~\ref{tab:api_endpoints}.
+
+\begin{longtable}{L{5.6cm} L{2.2cm} L{7.5cm}}
+  \caption{REST API endpoints (\texttt{backend/app/api/v1/})}
+  \label{tab:api_endpoints} \\
+  \toprule
+  \textbf{API Endpoint} & \textbf{Method} & \textbf{Purpose} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{API Endpoint} & \textbf{Method} & \textbf{Purpose} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \footnotesize\texttt{/api/v1/health} & \footnotesize\texttt{GET} & \footnotesize Simple liveness probe returning \texttt{\{"status": "ok"\}} \\
+  \footnotesize\texttt{/api/v1/health/dependencies} & \footnotesize\texttt{GET} & \footnotesize Cached (10~s TTL) dependency probe for MongoDB, Ollama, and Groq API (200/503) \\
+  \footnotesize\texttt{/api/v1/auth/register} & \footnotesize\texttt{POST} & \footnotesize Register user account (non-patient roles restricted to admin when auth enforced) \\
+  \footnotesize\texttt{/api/v1/auth/login} & \footnotesize\texttt{POST} & \footnotesize Authenticate email/password and return \texttt{TokenPair} (access + refresh JWTs) \\
+  \footnotesize\texttt{/api/v1/auth/refresh} & \footnotesize\texttt{POST} & \footnotesize Rotate refresh token and issue new JWT pair (revokes prior refresh JTI) \\
+  \footnotesize\texttt{/api/v1/auth/logout} & \footnotesize\texttt{POST} & \footnotesize Revoke current access token JTI in \texttt{token\_blacklist} (\texttt{204}) \\
+  \footnotesize\texttt{/api/v1/auth/me} & \footnotesize\texttt{GET} & \footnotesize Return authenticated user's profile (\texttt{UserResponse}) \\
+  \footnotesize\texttt{/api/v1/patients} & \footnotesize\texttt{POST / GET} & \footnotesize Create patient (\texttt{201}, supports \texttt{X-Idempotency-Key}) / Paginated list \& name search \\
+  \footnotesize\texttt{/api/v1/patients/\{patient\_id\}} & \footnotesize\texttt{GET/PUT/DEL} & \footnotesize Retrieve (\texttt{200}/\texttt{404}), partial update (\texttt{200}), or delete patient (\texttt{204}) \\
+  \footnotesize\texttt{/api/v1/records} & \footnotesize\texttt{POST} & \footnotesize Create medical record linked to existing patient (\texttt{201}) \\
+  \footnotesize\texttt{/api/v1/records/\{record\_id\}} & \footnotesize\texttt{GET / PUT} & \footnotesize Retrieve or partially update medical record (entities, analysis, risk level) \\
+  \footnotesize\texttt{/api/v1/patients/\{id\}/records} & \footnotesize\texttt{GET} & \footnotesize Paginated medical record list for a patient \\
+  \footnotesize\texttt{/api/v1/vitals} & \footnotesize\texttt{POST} & \footnotesize Record patient vitals snapshot (HR, BP sys/dia, SpO2, Temp) (\texttt{201}) \\
+  \footnotesize\texttt{/api/v1/patients/\{id\}/vitals} & \footnotesize\texttt{GET} & \footnotesize Paginated vitals history sorted by most recent \\
+  \footnotesize\texttt{/api/v1/analyze/symptoms} & \footnotesize\texttt{POST} & \footnotesize Enqueue asynchronous symptom analysis task (\texttt{202 Accepted}) \\
+  \footnotesize\texttt{/api/v1/analyze/history} & \footnotesize\texttt{POST} & \footnotesize Enqueue asynchronous longitudinal history summarization task (\texttt{202 Accepted}) \\
+  \footnotesize\texttt{/api/v1/analyze/vitals} & \footnotesize\texttt{POST} & \footnotesize Enqueue asynchronous vitals trend analysis task (\texttt{202 Accepted}) \\
+  \footnotesize\texttt{/api/v1/analysis/\{task\_id\}} & \footnotesize\texttt{GET} & \footnotesize Poll task status, reasoning trace ID, and structured result \\
+  \footnotesize\texttt{/api/v1/alerts} & \footnotesize\texttt{POST} & \footnotesize Create and dispatch caregiver alert (supports \texttt{Idempotency-Key} header) (\texttt{201}) \\
+  \footnotesize\texttt{/api/v1/alerts/failed} & \footnotesize\texttt{GET} & \footnotesize List alerts with \texttt{failed} delivery status \\
+  \footnotesize\texttt{/api/v1/alerts/\{alert\_id\}} & \footnotesize\texttt{GET} & \footnotesize Retrieve alert details \\
+  \footnotesize\texttt{/api/v1/alerts/\{id\}/delivery-status} & \footnotesize\texttt{GET} & \footnotesize Retrieve per-channel \texttt{DeliveryReceipt} array for an alert \\
+  \footnotesize\texttt{/api/v1/alerts/\{id\}/acknowledge} & \footnotesize\texttt{PUT} & \footnotesize Acknowledge an alert by caregiver to halt retries \\
+  \footnotesize\texttt{/api/v1/patients/\{id\}/alerts} & \footnotesize\texttt{GET} & \footnotesize Paginated alert history for a patient \\
+  \footnotesize\texttt{/api/v1/webhooks/sms-status} & \footnotesize\texttt{POST} & \footnotesize Receive Twilio SMS delivery status callbacks \\
+  \footnotesize\texttt{/api/v1/webhooks/email-status} & \footnotesize\texttt{POST} & \footnotesize Receive SendGrid email delivery status callbacks \\
+  \footnotesize\texttt{/api/v1/webhooks/push-status} & \footnotesize\texttt{POST} & \footnotesize Receive FCM push delivery status callbacks \\
+  \footnotesize\texttt{/api/v1/audit/patient/\{id\}} & \footnotesize\texttt{GET} & \footnotesize Query immutable PHI audit trail for a patient \\
+  \footnotesize\texttt{/api/v1/metrics} & \footnotesize\texttt{GET} & \footnotesize Export system counters, histograms, and circuit breaker states in Prometheus text format \\
+  \footnotesize\texttt{/api/v1/metrics/summary} & \footnotesize\texttt{GET} & \footnotesize Return JSON summary of alert, delivery, queue, and circuit breaker metrics \\
+  \footnotesize\texttt{/api/v1/admin/health/summary} & \footnotesize\texttt{GET} & \footnotesize Admin-protected (\texttt{JWT} or \texttt{X-Admin-Key}) system health, metrics, and DLQ summary \\
+  \footnotesize\texttt{/api/v1/admin/alerts/failed} & \footnotesize\texttt{GET} & \footnotesize Admin-protected list of failed alerts awaiting review \\
+  \footnotesize\texttt{/api/v1/admin/queue/tasks} & \footnotesize\texttt{GET} & \footnotesize Admin-protected inspection of queued/active tasks \\
+  \footnotesize\texttt{/api/v1/admin/dlq/retry/\{dlq\_id\}} & \footnotesize\texttt{POST} & \footnotesize Admin-protected manual re-queue of a dead-letter item \\
+\end{longtable}
+
+\subsection{Core / AI Model Integration}
+\begin{itemize}
+  \item \textbf{Local Model (\texttt{OllamaClient} $\rightarrow$ \texttt{medgemma:4b}):} Instantiated once during FastAPI \texttt{lifespan()} startup (\texttt{backend/app/main.py}) with \texttt{OLLAMA\_BASE\_URL} and \texttt{OLLAMA\_MODEL}. \texttt{MedicalAnalyzer} and \texttt{HistorySummarizer} share this client, invoking \texttt{self.\_client.chat(model=self.\_model, ...)} under \texttt{asyncio.wait\_for} (\texttt{OLLAMA\_TIMEOUT}). Structured JSON parsing strips markdown code fences and falls back gracefully to text extraction if malformed.
+  \item \textbf{Cloud Coordinator (\texttt{GroqCoordinator} $\rightarrow$ \texttt{meta-llama/llama-4-scout-17b-16e-instruct}):} Instantiated during \texttt{lifespan()} with \texttt{GROQ\_API\_KEY} and \texttt{PrivacyFilter}. Every call passes through \texttt{prepare\_coordinator\_context()} and \texttt{validate\_cloud\_payload()} before \path{AsyncGroq.chat.completions.create()} is called.
+  \item \textbf{Frontend Hybrid Fallback (\texttt{ChatArea.jsx} + \texttt{apiService.js} + \texttt{groqService.js}):} When \texttt{backendOnline} and \texttt{patientDbId} are available, \texttt{ChatArea} submits symptoms to \texttt{/api/v1/analyze/symptoms} and polls \texttt{/api/v1/analysis/\{task\_id\}} for up to 10~s (\texttt{ollamaTimeoutMs = 10000}). If the backend is offline or local Ollama exceeds 10~s, the UI seamlessly falls back to \texttt{getGroqResponse()} (\texttt{openai/gpt-oss-120b}), ensuring zero UI deadlocks.
+\end{itemize}
+
+\subsection{Integration Workflow and Error Handling}
+\begin{enumerate}
+  \item \textbf{Validation \& Global Error Handling:} \texttt{error\_handlers.py} catches Pydantic \texttt{RequestValidationError} (\texttt{422}), MongoDB \texttt{NotFoundError} (\texttt{404}), duplicate key errors (\texttt{409}), and unhandled exceptions (\texttt{500} with sanitized generic response---no stack traces leaked).
+  \item \textbf{Coordinator \& Inference Failures:} \texttt{GroqCoordinator} retries timeouts/rate limits up to 3 times (1~s, 2~s, 4~s backoff). If \texttt{AnalysisWorker.\_process\_task} still raises an exception (e.g., \texttt{OllamaUnavailableError} or \texttt{OllamaTimeoutError}), \texttt{TaskQueue.mark\_failed()} increments \texttt{retries} and re-enqueues up to \texttt{MAX\_RETRIES=3} before moving the task to \texttt{dead\_letter} status.
+  \item \textbf{Notification Circuit Breaking \& DLQ:} \texttt{CaregiverNotifier} wraps each channel (\texttt{sms}, \texttt{email}, \texttt{push}) in its dedicated \texttt{CircuitBreaker}. If a provider fails 5 times (\texttt{CIRCUIT\_BREAKER\_FAILURE\_THRESHOLD=5}), the circuit opens for 10.0~s (\texttt{CIRCUIT\_BREAKER\_RECOVERY\_TIMEOUT=10.0}), failing fast with \texttt{CircuitBreakerOpen} rather than blocking workers. Failed notifications can be retried by \texttt{NotificationRetryHandler} or inspected/requeued via \texttt{/api/v1/admin/dlq/retry/\{dlq\_id\}}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    actor/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, minimum width=2.55cm, minimum height=1.05cm, align=center},
+    blueactor/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, minimum width=2.55cm, minimum height=1.05cm, align=center},
+    lifeline/.style={dashed, draw=diagborder!70, thick},
+    msg/.style={-{Latex[length=2.0mm, width=1.5mm]}, thick, draw=diagborder},
+    ret/.style={-{Latex[length=2.0mm, width=1.5mm]}, thick, dashed, draw=diagborder}
+  ]
+    % Actor header boxes
+    \node[actor] (u) at (0, 0) {User\\interface};
+    \node[blueactor] (c) at (3.0, 0) {LLM\\Coordinator};
+    \node[actor] (m) at (6.0, 0) {Medical Analyzer\\(local)};
+    \node[actor] (a) at (9.0, 0) {Cloud\\Agent};
+    \node[actor] (g) at (12.0, 0) {Caregiver};
+
+    % Vertical lifelines
+    \draw[lifeline] (0, -0.55) -- (0, -7.6);
+    \draw[lifeline] (3.0, -0.55) -- (3.0, -7.6);
+    \draw[lifeline] (6.0, -0.55) -- (6.0, -7.6);
+    \draw[lifeline] (9.0, -0.55) -- (9.0, -7.6);
+    \draw[lifeline] (12.0, -0.55) -- (12.0, -7.6);
+
+    % Sequence messages 1..7
+    \draw[msg] (0, -1.25) -- (3.0, -1.25) node[midway, above=2pt, font=\scriptsize] {1 request};
+    \draw[msg] (3.0, -2.15) -- (6.0, -2.15) node[midway, above=2pt, font=\scriptsize] {2 delegate analysis};
+    \draw[ret] (6.0, -3.10) -- (3.0, -3.10) node[midway, above=2pt, font=\scriptsize] {3 entities + severity flag};
+    \draw[msg] (3.0, -4.05) -- (9.0, -4.05) node[midway, above=2pt, font=\scriptsize] {4 emergency task};
+    \draw[msg] (9.0, -5.00) -- (12.0, -5.00) node[midway, above=2pt, font=\scriptsize] {5 e-mail / SMS alert};
+    \draw[ret] (12.0, -5.95) -- (9.0, -5.95) node[midway, above=2pt, font=\scriptsize] {6 acknowledgement};
+    \draw[ret] (3.0, -6.90) -- (0, -6.90) node[midway, above=2pt, font=\scriptsize] {7 guidance to patient};
+  \end{tikzpicture}
+  \caption{Sequence diagram of core asynchronous symptom analysis and alert workflow}
+  \label{fig:seq_workflow}
+\end{figure}
+
+\section{Source Code and Git Repository Organization}
+The source code and documentation are maintained on GitHub (\url{https://github.com/kusheen8/AI_Medical_Multi_Agent}; owner: \texttt{kusheen8}; primary branch: \texttt{main}). Tables~\ref{tab:repo_struct} and~\ref{tab:repo_activity} summarize the directory organization and commit history.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Repository directory structure}
+  \label{tab:repo_struct}
+  \begin{tabularx}{\textwidth}{L{4.8cm} Y}
+    \toprule
+    \textbf{Directory / File} & \textbf{Purpose} \\
+    \midrule
+    \texttt{frontend/} & React 19 + Vite SPA (\texttt{src/components/Views/}, \texttt{Layout/}, \texttt{context/AppContext.jsx}, \texttt{services/apiService.js}, \texttt{groqService.js}, \texttt{Dockerfile}, \texttt{nginx.conf}) \\
+    \texttt{backend/app/} & FastAPI application (\texttt{api/v1/}, \texttt{core/}, \texttt{db/repositories/}, \texttt{models/}, \texttt{services/}, \texttt{workers/}, \texttt{main.py}) \\
+    \texttt{backend/tests/} & Automated test suites (\texttt{unit/}, \texttt{integration/}, \texttt{security/}, \texttt{privacy/}, \texttt{chaos/}, \texttt{performance/}) \\
+    \texttt{backend/test\_medgemma.py} & Standalone Ollama \& MedGemma-4B diagnostic verification script \\
+    \texttt{scripts/nodemailer\_alerts/} & Standalone Node.js Gmail SMTP HTML alert mailer (\texttt{mailer.js}, \texttt{send\_alert.js}, \texttt{test\_alert.js}) \\
+    \texttt{docs/} \& \texttt{backend/docs/} & Security controls matrix, privacy policy, data flow security, runbooks, incident response plan, deployment checklist, architecture docs \\
+    \texttt{.github/workflows/ci.yml} & GitHub Actions CI pipeline (Python 3.10--3.12 matrix: \texttt{flake8}, \texttt{mypy}, \texttt{pytest --cov-fail-under=70}, \texttt{black --check}) \\
+    \texttt{docker-compose.yml} & Multi-service container orchestration (\texttt{backend} + \texttt{frontend}) \\
+    \texttt{PHASE\_1\_FOUNDATION.md} -- \texttt{PHASE\_5\_HARDENING\_COMPLIANCE.md} & Modular 8-week phase engineering specifications and exit criteria \\
+    \texttt{Readme.md}, \texttt{AGENTS.md}, \texttt{report.tex} & Project overview, AI agent engineering guidelines, IEEE research paper manuscript \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Repository activity summary}
+  \label{tab:repo_activity}
+  \begin{tabularx}{\textwidth}{L{4.2cm} Y}
+    \toprule
+    \textbf{Repository Activity} & \textbf{Details} \\
+    \midrule
+    Total Commits / Period & 15 commits on \texttt{main} from \texttt{2026-02-04} to \texttt{2026-04-29} (plus active working-tree enhancements: Docker Compose, Vitals API/UI, AlertsPanel, Gmail SMTP provider, Nodemailer scripts) \\
+    Branching Strategy & Single primary branch (\texttt{main}) with phase-gated sequential milestone commits (Phase 1 through Phase 5 + Groq migration) \\
+    Documentation Present & Yes --- \texttt{Readme.md}, \texttt{PHASE\_INDEX.md}, \texttt{PHASE\_1}--\texttt{PHASE\_5}, \texttt{backend/docs/} (\texttt{architecture.md}, \texttt{setup.md}), \texttt{docs/} (8 compliance/ops docs), \texttt{report.tex} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Implementation Artifacts}
+\begin{itemize}
+  \item \textbf{Backend Service:} \texttt{backend/app/} (FastAPI entrypoint \texttt{main.py}, 11 API route modules, 11 core security/infra modules, 9 model schemas, 8 MongoDB repositories, 2 background workers, \texttt{Dockerfile}, \texttt{requirements.txt}, \texttt{pyproject.toml}).
+  \item \textbf{Frontend Application:} \texttt{frontend/src/} (12 React components across \texttt{Layout/} and \texttt{Views/}, \texttt{AppContext.jsx}, \texttt{apiService.js}, \texttt{groqService.js}, \texttt{mockData.js}, \texttt{Dockerfile}, \texttt{nginx.conf}).
+  \item \textbf{Alert Utility \& Diagnostic Scripts:} \texttt{backend/test\_medgemma.py}, \texttt{medgemma\_test\_20261116\_045952.log}, \texttt{scripts/nodemailer\_alerts/mailer.js}.
+  \item \textbf{Automated Test \& Load Scripts:} 27 pytest test modules (436 collected test cases) + \path{backend/tests/performance/load_test.py}.
+  \item \textbf{Deployment \& Compliance Docs:} \texttt{docker-compose.yml}, \texttt{.github/workflows/ci.yml}, \texttt{docs/RUNBOOKS.md}, \texttt{docs/SECURITY\_CONTROLS\_MATRIX.md}, \texttt{docs/DATA\_FLOW\_SECURITY.md}, \texttt{docs/INCIDENT\_RESPONSE\_PLAN.md}, \texttt{docs/PRIVACY\_POLICY.md}, \texttt{docs/DEPLOYMENT\_CHECKLIST.md}.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 8
+% ------------------------------------------------------------------------------
+\chapter{Deployability and Validation}
+
+\section{Deployment Environment}
+Tables~\ref{tab:deploy_env} and~\ref{tab:local_vs_deploy} summarize the deployment environment and contrast local development with the containerized Docker Compose setup.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Deployment environment details}
+  \label{tab:deploy_env}
+  \begin{tabularx}{\textwidth}{L{4.5cm} Y}
+    \toprule
+    \textbf{Parameter} & \textbf{Deployment Details} \\
+    \midrule
+    Hosting Platform / Type & Containerized Docker Compose stack (\texttt{docker-compose.yml}) on local/staging workstation + Cloud MongoDB Atlas \& Groq API \\
+    Operating System & Windows 11 / Ubuntu 22.04 LTS host running Linux Docker containers (\texttt{python:3.11-slim}, \texttt{nginx:1.27-alpine}) \\
+    Compute Resources (CPU / RAM / GPU) & Evaluation target: AMD Ryzen 7 5800X, 32~GB DDR4 RAM, NVIDIA GeForce RTX 3070 Ti (8~GB VRAM) running Ollama natively \\
+    Runtime Versions & Python \texttt{3.11-slim} (container) / \texttt{3.12.6} (local venv), Node.js \texttt{20-alpine} (build), Nginx \texttt{1.27-alpine}, Ollama (\texttt{medgemma:4b} 3.9B) \\
+    Application URL & \texttt{http://localhost:3000} (Frontend Nginx), \texttt{http://localhost:8000} (Backend FastAPI) \\
+    Deployment Date & April--November 2026 (Phase 5 completed \texttt{2026-04-24}; Docker \& Vitals/Gmail updates \texttt{2026-11-16}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Local development vs.\ deployed containerized environment}
+  \label{tab:local_vs_deploy}
+  \begin{tabularx}{\textwidth}{L{2.8cm} Y Y}
+    \toprule
+    \textbf{Aspect} & \textbf{Local Development} & \textbf{Deployed Containerized Environment (\texttt{docker-compose.yml})} \\
+    \midrule
+    Execution Location & Developer machine (\texttt{localhost:5173} Vite, \texttt{localhost:8000} Uvicorn) & Docker bridge network (\texttt{ai\_medical\_frontend :3000}, \texttt{ai\_medical\_backend :8000}) \\
+    OS / Hardware & Local Windows/Linux host + local \texttt{.venv} \& \texttt{node\_modules} & \texttt{nginx:1.27-alpine} + \texttt{python:3.11-slim} non-root container (\texttt{appuser}) \\
+    Access & Localhost (\texttt{APP\_ENV=development}, \texttt{CORS=*}, \texttt{REQUIRE\_AUTH=False} default) & Containerized HTTP (\texttt{CORS\_ALLOWED\_ORIGINS} configurable, TLS/HSTS via reverse proxy) \\
+    Startup & \texttt{uvicorn app.main:app --reload} \& \texttt{npm run dev} & \texttt{docker compose up --build} (frontend waits on backend \texttt{service\_healthy} probe) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Deployment Architecture}
+In the containerized deployment (\texttt{docker-compose.yml}), the \texttt{ai\_medical\_frontend} container serves the pre-built React static bundle over Nginx (\texttt{nginx.conf}) on port \texttt{3000:80} with SPA fallback routing and browser security headers. API calls from the browser target \texttt{VITE\_API\_BASE\_URL} (\texttt{http://localhost:8000}) routed to \texttt{ai\_medical\_backend}. The backend container runs Uvicorn with \texttt{lifespan} management, connects outbound over TLS to MongoDB (\texttt{MONGODB\_URI}), Groq Cloud (\texttt{GROQ\_API\_KEY}), and Gmail SMTP (\texttt{smtp.gmail.com:465}), and reaches the host machine's GPU-accelerated Ollama instance via \path{http://host.docker.internal:11434}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={draw=diagborder, thick, rounded corners=4pt, fill=diaggray, align=center},
+    bluebox/.style={draw=diagborder, thick, rounded corners=4pt, fill=diagblue, align=center},
+    container/.style={draw=diagborder, very thick, rounded corners=6pt, fill=white},
+    arr/.style={-{Latex[length=2.2mm, width=1.6mm]}, thick, draw=diagborder}
+  ]
+    % Column 1: Client Tier
+    \draw[container] (-7.1, -2.6) rectangle (-4.1, 2.7);
+    \node[font=\footnotesize\bfseries] at (-5.6, 2.35) {CLIENT TIER};
+    \node[box, minimum width=2.4cm, minimum height=1.5cm] (spa) at (-5.6, 0.2) {\textbf{Web Browser}\\React 19 SPA\\(Patient / Doctor\\ / Admin)};
+
+    % Column 2: Docker Compose Host
+    \draw[container] (-3.2, -2.6) rectangle (2.3, 2.7);
+    \node[font=\footnotesize\bfseries] at (-0.45, 2.35) {DOCKER COMPOSE HOST};
+    \node[box, minimum width=4.6cm, minimum height=1.1cm] (ngx) at (-0.45, 1.35) {\textbf{\texttt{ai\_medical\_frontend}}\\Nginx (:3000 $\rightarrow$ 80)};
+    \node[bluebox, minimum width=4.6cm, minimum height=1.1cm] (api) at (-0.45, -0.15) {\textbf{\texttt{ai\_medical\_backend}}\\FastAPI / Uvicorn (:8000)};
+    \node[bluebox, minimum width=4.6cm, minimum height=1.1cm] (oll) at (-0.45, -1.75) {\textbf{Host Ollama Service}\\RTX 3070 Ti (:11434)};
+
+    % Column 3: External Cloud Services
+    \draw[container] (3.3, -2.6) rectangle (7.1, 2.7);
+    \node[font=\footnotesize\bfseries] at (5.2, 2.35) {CLOUD SERVICES};
+    \node[box, minimum width=3.1cm, minimum height=1.1cm] (mdb) at (5.2, 1.35) {\textbf{MongoDB Atlas}\\Encrypted PHI};
+    \node[box, minimum width=3.1cm, minimum height=1.1cm] (groq) at (5.2, -0.15) {\textbf{Groq Cloud API}\\De-ID Trace Only};
+    \node[box, minimum width=3.1cm, minimum height=1.1cm] (smtp) at (5.2, -1.75) {\textbf{Gmail SMTP}\\Sanitized Alerts};
+
+    % Arrows using clean yshift offsets
+    \draw[arr] ([yshift=0.35cm]spa.east) -- ++(0.55, 0) |- (ngx.west);
+    \draw[arr] ([yshift=-0.35cm]spa.east) -- (api.west);
+    \draw[arr] (api.south) -- (oll.north) node[midway, right=2pt, font=\scriptsize\itshape] {local};
+    \draw[arr] ([yshift=0.3cm]api.east) -- ++(0.55, 0) |- (mdb.west) node[pos=0.75, above=1pt, font=\scriptsize\itshape] {TLS};
+    \draw[arr] (api.east) -- (groq.west) node[midway, above=1pt, font=\scriptsize\itshape] {TLS};
+    \draw[arr] ([yshift=-0.3cm]api.east) -- ++(0.55, 0) |- (smtp.west) node[pos=0.75, above=1pt, font=\scriptsize\itshape] {SSL};
+  \end{tikzpicture}
+  \caption{Logical deployment architecture}
+  \label{fig:logical_deploy}
+\end{figure}
+
+\section{Validation of Test Scenarios in Verified and Deployed Conditions}
+
+\textbf{Verification Transparency Note:} The backend test suite (\texttt{backend/.venv}) collected \textbf{436 tests} across 5 suites (\texttt{unit}, \texttt{integration}, \texttt{security}, \texttt{privacy}, \texttt{chaos}), and \textbf{130 synchronous \& privacy tests} were directly executed and verified passing (111 synchronous unit tests in 1.29~s + 19 privacy validation tests in 0.38~s). Asynchronous \texttt{pytest-asyncio} and \texttt{TestClient} suites require an unsandboxed Windows or Linux/Docker runtime because the restricted terminal sandbox blocks Windows \texttt{asyncio} event-loop socketpair creation. Live Ollama execution was verified via the diagnostic log \texttt{medgemma\_test\_20261116\_045952.log}. Code quality tools (\texttt{flake8} on \texttt{backend/app}, \texttt{eslint} on \texttt{frontend}) were also run against the current working tree.
+
+\subsection{Functional Test Cases}
+Table~\ref{tab:fr_results} reports the verification status of TC-FR1 through TC-FR8.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Functional test cases in verified and deployed conditions}
+  \label{tab:fr_results}
+  \begin{tabularx}{\textwidth}{L{1.5cm} L{1.0cm} Y Y Y}
+    \toprule
+    \textbf{TC ID} & \textbf{Req.} & \textbf{Test Case Description} & \textbf{Expected Result} & \textbf{Status \& Observed Result} \\
+    \midrule
+    \textbf{TC-FR1} & FR1 & Verify JWT token issuance, RBAC boundaries, and logout blacklist (\texttt{test\_authz.py}) & Role isolation enforced; blacklisted tokens rejected & Implemented (14 cases in \texttt{test\_authz.py}; async \texttt{TestClient} suite requires unsandboxed runtime) \\
+    \addlinespace
+    \textbf{TC-FR2} & FR2 & Verify Patient, MedicalRecord, Vitals, and Alert Pydantic v2 schemas (\texttt{test\_models.py}) & Invalid \texttt{ObjectId}, blank names/symptoms, and future DOBs rejected & \textbf{Passed} (\texttt{test\_models.py} executed in 1.29~s batch; 100\% pass) \\
+    \addlinespace
+    \textbf{TC-FR3} & FR3 & Verify \texttt{PHIScanner}, \texttt{DeIdentifier}, \texttt{validate\_cloud\_payload}, and \texttt{PrivacyFilter} & 100\% of SSN, phone, email, DOB, MRN, and name payloads blocked (\texttt{PHILeakageError}) & \textbf{Passed} (19/19 in \texttt{test\_privacy\_validation.py} in 0.38~s + \texttt{test\_privacy.py} passed) \\
+    \addlinespace
+    \textbf{TC-FR4} & FR4 & Verify MedGemma-4B Ollama connectivity, medical Q\&A, and entity extraction (\texttt{test\_medgemma.py}) & Ollama responds with clinical answers and structured entities & \textbf{Passed} (\texttt{medgemma\_test\_20261116\_045952.log}: 5 models found, query 31.20~s incl.\ 19.03~s load, entity extraction 2.64~s) \\
+    \addlinespace
+    \textbf{TC-FR5} & FR5 & Verify \texttt{PolicyEngine} rules and \texttt{CaregiverNotifier} dispatch & Threshold/emergency rules trigger alerts; sanitized email built & Implemented in unit/integration suites (requires unsandboxed asyncio runtime) \\
+    \addlinespace
+    \textbf{TC-FR6} & FR6 & Verify alert acknowledgement, webhooks, and admin DLQ retry (\texttt{test\_api\_alerts.py}) & Delivery receipts updated; DLQ item marked retried & Implemented in integration suite (requires unsandboxed asyncio runtime) \\
+    \addlinespace
+    \textbf{TC-FR7} & FR7 & Verify \texttt{AuditMiddleware} metadata logging and \texttt{GET /api/v1/audit/patient/\{id\}} & Immutable audit entry written without request body & Implemented in integration suite (requires unsandboxed asyncio runtime) \\
+    \addlinespace
+    \textbf{TC-FR8} & FR8 & Verify React 19 frontend compilation and lint checks (\texttt{frontend/npm run lint}) & Frontend code cleanly organized across roles and views & \textbf{Partially Passed} (\texttt{eslint .} ran; detected 6 lint errors \& 3 warnings in uncommitted React hooks/unused imports) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Non-Functional Test Cases}
+Table~\ref{tab:nfr_results} reports the verification status of TC-NFR1 through TC-NFR6.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Non-functional test cases in verified and deployed conditions}
+  \label{tab:nfr_results}
+  \begin{tabularx}{\textwidth}{L{1.7cm} L{1.1cm} Y Y Y}
+    \toprule
+    \textbf{TC ID} & \textbf{Req.} & \textbf{Test Case Description} & \textbf{Expected Result} & \textbf{Status \& Observed Result} \\
+    \midrule
+    \textbf{TC-NFR1} & NFR1 & Verify \texttt{structlog} sensitive data redaction \& PHI log containment & \texttt{password}, \texttt{api\_key}, and JWT patterns replaced with \texttt{[REDACTED]} & \textbf{Passed} (\texttt{test\_logging.py} \& \texttt{TestSensitiveDataLogging} passed) \\
+    \addlinespace
+    \textbf{TC-NFR2} & NFR2 & Verify \texttt{Settings} validation and \texttt{MetricsCollector} latency histograms & Missing required env keys fail fast; p50/p95/avg latency stats computed & \textbf{Passed} (\texttt{test\_config.py} 11/11 and \texttt{test\_metrics.py} 100\% passed) \\
+    \addlinespace
+    \textbf{TC-NFR3} & NFR3 & Verify \texttt{CircuitBreaker}, \texttt{NotificationRetryHandler}, and chaos failure modes & Circuit opens/recovers; 100 alerts throughput without drops & Implemented (async \texttt{pytest-asyncio} tests require unsandboxed runtime) \\
+    \addlinespace
+    \textbf{TC-NFR4} & NFR4 & Verify injection prevention, security headers, pen scenarios, and rate limits & NoSQL/XSS/path traversal blocked; \texttt{429} returned on burst & Implemented (66 security tests across 4 files; \texttt{TestClient} requires unsandboxed runtime) \\
+    \addlinespace
+    \textbf{TC-NFR5} & NFR5 & Verify backend code style (\texttt{flake8 app --max-line-length=120}) & Zero lint violations across \texttt{backend/app} & \textbf{Partially Passed} (\texttt{flake8} identified 31 minor unused imports / long HTML template lines in uncommitted edits) \\
+    \addlinespace
+    \textbf{TC-NFR6} & NFR6 & Verify Prometheus exposition output (\texttt{test\_metrics.py::\allowbreak TestPrometheusFormat}) & Valid Prometheus counters, delivery rates, queue \& CB gauges & \textbf{Passed} (All \texttt{TestPrometheusFormat} \& \texttt{TestMetricsSummary} cases passed) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Test Execution Summary}
+Table~\ref{tab:test_summary} summarizes the automated \texttt{pytest} suite collection and execution counts.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Test execution summary}
+  \label{tab:test_summary}
+  \begin{tabularx}{\textwidth}{Y C{1.9cm} C{1.9cm} C{1.5cm} C{1.5cm} C{2.7cm}}
+    \toprule
+    \textbf{Test Suite / Scope} & \textbf{Collected} & \textbf{Executed} & \textbf{Passed} & \textbf{Failed} & \textbf{Not Executed (Sandbox)} \\
+    \midrule
+    Synchronous Unit Tests (\texttt{test\_config}, \texttt{test\_models}, \texttt{test\_privacy}, \texttt{test\_logging}, \texttt{test\_metrics}) & 111 & 111 & 111 & 0 & 0 \\
+    Privacy Validation Suite (\texttt{tests/privacy/test\_privacy\_validation.py}) & 19 & 19 & 19 & 0 & 0 \\
+    Remaining Async Unit, Integration, Security \& Chaos Suites & 306 & 0 & -- & -- & 306 \\
+    \midrule
+    \textbf{Total Backend \texttt{pytest} Suite} & \textbf{436} & \textbf{130} & \textbf{130} & \textbf{0} & \textbf{306} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{AI Model / System Validation, Results, and Analysis}
+In addition to the automated software test suite verified above, the project's IEEE manuscript (\texttt{report.tex}) documents experimental evaluation benchmarks conducted across synthesized geriatric cohorts on the RTX 3070 Ti workstation. Those author-reported benchmark results are summarized below.
+
+\subsection{Dataset / Benchmark Summary}
+Table~\ref{tab:benchmark_summary} summarizes the synthesized cohort and hardware evaluation setup documented in \texttt{report.tex}.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Evaluation benchmark summary (documented in \texttt{report.tex})}
+  \label{tab:benchmark_summary}
+  \begin{tabularx}{\textwidth}{L{4.5cm} Y}
+    \toprule
+    \textbf{Property} & \textbf{Value (per \texttt{report.tex})} \\
+    \midrule
+    Cohort / Red-Team Benchmark & 50 synthesized multi-morbid geriatric patient cohorts (Hypertension, Type-2 Diabetes, CHF, CKD); 500 red-teamed PHI interaction transactions \\
+    Hardware Evaluation Environment & AMD Ryzen 7 5800X, 32~GB DDR4 RAM, NVIDIA GeForce RTX 3070 Ti (8~GB VRAM), Ubuntu 22.04 LTS / Windows 11 with Docker \& Ollama \\
+    Local \& Cloud Models Benchmarked & \texttt{MedGemma-4B} (\texttt{Q4\_K\_M}, 2.49~GB weights) via Ollama; Gemini 1.5 Flash \& Groq Llama-3 endpoints for cloud coordination \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Results and Analysis}
+Table~\ref{tab:eval_results} reports the clinical evaluation metrics across four chronic disease domains.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Model and pipeline evaluation results (documented in \texttt{report.tex})}
+  \label{tab:eval_results}
+  \begin{tabularx}{\textwidth}{Y C{2.6cm} C{2.6cm} C{2.6cm}}
+    \toprule
+    \textbf{Clinical Evaluation Domain} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} \\
+    \midrule
+    Cardiovascular Symptom Triage & 93.4\% & 91.8\% & 92.6\% \\
+    Diabetic Glycemic Instability & 94.2\% & 95.0\% & 94.6\% \\
+    Respiratory Decline (COPD) & 91.5\% & 89.2\% & 90.3\% \\
+    Medication Contraindication & 96.1\% & 92.4\% & 94.2\% \\
+    \midrule
+    \textbf{Macro Average} & \textbf{93.8\%} & \textbf{92.1\%} & \textbf{92.9\%} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Privacy Containment (\texttt{report.tex}):} Across 500 simulated red-team transactions containing embedded direct identifiers (names, SSNs, phone numbers, addresses, DOBs), \texttt{PHIScanner} achieved a \textbf{0.0\% PHI leakage rate} to remote cloud endpoints, with a $<0.4\%$ false-positive redaction rate on benign clinical descriptors.
+  \item \textbf{Latency Analysis:}
+  \begin{itemize}
+    \item \textit{Warm steady-state benchmarks (\texttt{report.tex}):} API Gateway intake median 4.2~ms (p95 8.5~ms), De-Identification Filter 1.8~ms (p95 3.4~ms), Cloud Intent Coordinator 412~ms (p95 780~ms), Queue Scheduling 2.1~ms, Local MedGemma-4B Clinical Analysis 1,420~ms (p95 2,150~ms), History Summary 1,850~ms (p95 2,890~ms), Caregiver Notification Dispatch 180~ms (p95 340~ms), yielding \textbf{2,018~ms median (3,280~ms p95)} end-to-end hybrid analysis.
+    \item \textit{Observed local diagnostic log (\texttt{medgemma\_test\_20261116\_045952.log}):} First cold-load prompt took 31.20~s (of which 19.03~s was model weight loading into VRAM), while the subsequent warm medical entity extraction query completed in \textbf{2.64~s}, closely aligning with the warm p95 benchmark.
+  \end{itemize}
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar=3pt,
+      bar width=9pt,
+      width=14.6cm,
+      height=7.0cm,
+      ymin=0,
+      ymax=3750,
+      ylabel={Latency (ms)},
+      ymajorgrids=true,
+      grid style={dashed, gray!35},
+      symbolic x coords={Gateway, De-ID, Cloud Coord, MedGemma, Hist. Summ., Notifier, End-to-End},
+      xtick=data,
+      x tick label style={font=\footnotesize, rotate=18, anchor=east},
+      y tick label style={font=\footnotesize},
+      label style={font=\small},
+      legend style={at={(0.02,0.96)}, anchor=north west, legend columns=2, font=\footnotesize, draw=diagborder!50},
+      nodes near coords,
+      nodes near coords style={font=\tiny, rotate=90, anchor=west},
+      enlarge x limits=0.09
+    ]
+      \addplot[fill=chartblue, draw=diagborder] coordinates {
+        (Gateway, 4.2) (De-ID, 1.8) (Cloud Coord, 412) (MedGemma, 1420)
+        (Hist. Summ., 1850) (Notifier, 180) (End-to-End, 2018)
+      };
+      \addplot[fill=chartteal, draw=diagborder] coordinates {
+        (Gateway, 8.5) (De-ID, 3.4) (Cloud Coord, 780) (MedGemma, 2150)
+        (Hist. Summ., 2890) (Notifier, 340) (End-to-End, 3280)
+      };
+      \legend{Median Latency (ms), p95 Latency (ms)}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{End-to-end latency profile across hybrid pipeline stages}
+  \label{fig:latency_plot}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar=2.5pt,
+      bar width=10pt,
+      width=14.4cm,
+      height=6.8cm,
+      ymin=85,
+      ymax=100,
+      ylabel={Score (\%)},
+      ymajorgrids=true,
+      grid style={dashed, gray!35},
+      symbolic x coords={Cardiovascular, Diabetic, COPD, Contraindication, Macro Avg},
+      xtick=data,
+      x tick label style={font=\footnotesize},
+      y tick label style={font=\footnotesize},
+      label style={font=\small},
+      legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, font=\footnotesize, draw=diagborder!50},
+      nodes near coords,
+      nodes near coords style={font=\tiny, rotate=90, anchor=west},
+      enlarge x limits=0.14
+    ]
+      \addplot[fill=chartblue, draw=diagborder] coordinates {
+        (Cardiovascular, 93.4) (Diabetic, 94.2) (COPD, 91.5) (Contraindication, 96.1) (Macro Avg, 93.8)
+      };
+      \addplot[fill=chartteal, draw=diagborder] coordinates {
+        (Cardiovascular, 91.8) (Diabetic, 95.0) (COPD, 89.2) (Contraindication, 92.4) (Macro Avg, 92.1)
+      };
+      \addplot[fill=chartslate, draw=diagborder] coordinates {
+        (Cardiovascular, 92.6) (Diabetic, 94.6) (COPD, 90.3) (Contraindication, 94.2) (Macro Avg, 92.9)
+      };
+      \legend{Precision (\%), Recall (\%), F1-Score (\%)}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Clinical evaluation metrics across chronic domains}
+  \label{fig:eval_plot}
+\end{figure}
+
+\subsection{Limitations and Future Improvements}
+\begin{itemize}
+  \item \textbf{Local Edge GPU Prerequisite \& Cold-Start Latency:} Running \texttt{medgemma:4b} requires $\sim$8~GB VRAM (or unified memory) and incurs $\sim$19~s cold-load latency on the first query (\texttt{medgemma\_test\_20261116\_045952.log}), causing the frontend's 10~s \texttt{ollamaTimeoutMs} window to fall back to Groq on cold starts unless \texttt{medgemma:4b} is pre-warmed (\texttt{OLLAMA\_KEEP\_ALIVE}) as noted in \texttt{docs/DEPLOYMENT\_CHECKLIST.md}.
+  \item \textbf{Single-Instance In-Memory Queue \& Rate Limiter:} \texttt{TaskQueue} (\texttt{asyncio.PriorityQueue}) and \texttt{RateLimitMiddleware} (\texttt{\_request\_log} dict) operate in single-process memory; horizontal multi-replica scaling requires replacing them with Redis/Celery/RabbitMQ.
+  \item \textbf{Uncommitted Code Hygiene \& Partial Provider Adapters:} Current working-tree additions have minor lint issues (31 \texttt{flake8} warnings/unused imports, 6 \texttt{eslint} errors) and stubbed Twilio/SendGrid/FCM adapters that should be cleaned up and backed by live credentials before production tagging.
+  \item \textbf{Future Enhancements:} Local Whisper ASR + TTS for hands-free geriatric voice navigation, BLE wearable telemetry streaming (SpO2/ECG/CGM), native PyMongo async migration (\texttt{db/client.py}), and federated LoRA fine-tuning across clinical cohorts.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 9: REFERENCES
+% ------------------------------------------------------------------------------
+\chapter{References}
+
+\begin{enumerate}
+  \item[{[1]}] M.\ Alam et al., ``Smart Healthcare Monitoring System Using IoT,'' \textit{IEEE Access}, vol.\ 8, pp.\ 170125--170139, 2020. doi: \texttt{10.1109/ACCESS.2020.3023187}.
+  \item[{[2]}] M.\ Rahman et al., ``IoT-Based Remote Health Monitoring for Elderly Patients,'' \textit{Sensors}, vol.\ 21, no.\ 4, pp.\ 1--18, 2021. doi: \texttt{10.3390/s21041420}.
+  \item[{[3]}] P.\ Kumar et al., ``Multi-Agent Systems in Healthcare: A Review,'' \textit{Journal of Medical Systems}, vol.\ 45, no.\ 9, pp.\ 1--12, 2021. doi: \texttt{10.1007/s10916-021-01762-5}.
+  \item[{[4]}] Y.\ Zhang et al., ``AI-Based Health Risk Prediction for Chronic Disease,'' \textit{IEEE Journal of Biomedical and Health Informatics}, vol.\ 26, no.\ 3, pp.\ 1234--1245, 2022. doi: \texttt{10.1109/JBHI.2021.3101234}.
+  \item[{[5]}] S.\ Patel et al., ``Wearable Sensors for Remote Health Monitoring,'' \textit{Healthcare Technology Letters}, vol.\ 7, no.\ 3, pp.\ 55--60, 2020. doi: \texttt{10.1049/htl.2019.0092}.
+  \item[{[6]}] J.\ Lee et al., ``Real-Time Health Monitoring Using Edge Computing,'' \textit{IEEE Internet of Things Journal}, vol.\ 7, no.\ 8, pp.\ 7095--7103, 2020. doi: \texttt{10.1109/JIOT.2020.2976789}.
+  \item[{[7]}] H.\ Wang et al., ``Multi-Agent Coordination for Smart Healthcare Systems,'' \textit{IEEE Transactions on Systems, Man, and Cybernetics}, vol.\ 53, no.\ 2, 2023. doi: \texttt{10.1109/TSMC.2022.3145678}.
+  \item[{[8]}] M.\ Alvi et al., ``Applications of Large Language Models in Healthcare Decision Support Systems,'' \textit{ACM Computing Surveys}, vol.\ 57, no.\ 2, 2025.
+  \item[{[9]}] T.\ Shaik et al., ``Remote Patient Monitoring Using Artificial Intelligence: Current State, Applications, and Challenges,'' \textit{ACM Computing Surveys}, vol.\ 56, no.\ 8, 2025.
+  \item[{[10]}] M.\ U.\ Tariq, ``Architectural Principles and Ethical Considerations of Multi-Agent Systems in Healthcare Design,'' \textit{IEEE Access}, vol.\ 13, 2025.
+  \item[{[11]}] Google Health, ``Med-Gemma: Lightweight Medical Foundation Models for Clinical NLP and Entity Extraction,'' \textit{arXiv preprint arXiv:2404.09871}, 2024.
+  \item[{[12]}] Tiangolo, ``FastAPI Framework Documentation.'' [Online]. Available: \url{https://fastapi.tiangolo.com/}. [Accessed: 02-12-2026].
+  \item[{[13]}] Ollama, ``Ollama Local Model Runtime Documentation.'' [Online]. Available: \url{https://ollama.com/}. [Accessed: 02-12-2026].
+  \item[{[14]}] Groq Inc., ``GroqCloud API Documentation.'' [Online]. Available: \url{https://console.groq.com/docs}. [Accessed: 02-12-2026].
+\end{enumerate}
+
+% ------------------------------------------------------------------------------
+% CHAPTER 10: ANNEXURES
+% ------------------------------------------------------------------------------
+\chapter{Annexures}
+
+\section{Annexure -- 1: Technology Stack Summary}
+\begin{itemize}
+  \item \textbf{Backend (\texttt{backend/requirements.txt}):} \texttt{fastapi==0.115.12}, \texttt{uvicorn[standard]==0.34.2}, \texttt{pydantic==2.11.1}, \texttt{pydantic-settings==2.8.1}, \texttt{motor==3.7.1}, \texttt{pymongo[srv]==4.12.1}, \texttt{groq>=0.5.0}, \texttt{ollama==0.6.1}, \texttt{httpx==0.28.1}, \texttt{python-dotenv==1.1.0}, \texttt{aiofiles==24.1.0}, \texttt{structlog==25.1.0}, \texttt{email-validator==2.2.0}, \texttt{python-multipart==0.0.20}, \texttt{python-jose[cryptography]==3.4.0}, \texttt{passlib[bcrypt]==1.7.4}, \texttt{bcrypt==4.3.0}, \texttt{pytest==8.3.5}, \texttt{pytest-asyncio==0.26.0}, \path{pytest-cov==6.1.1}, \texttt{black==25.1.0}, \texttt{flake8==7.2.0}, \texttt{mypy==1.15.0}, \texttt{opentelemetry-*==1.28.1}.
+  \item \textbf{Frontend (\texttt{frontend/package.json}):} \texttt{react \^{}19.2.4}, \texttt{react-dom \^{}19.2.4}, \texttt{react-router-dom \^{}7.14.0}, \texttt{recharts \^{}3.8.1}, \texttt{@google/genai \^{}1.49.0}, \texttt{vite \^{}8.0.4}, \texttt{eslint \^{}9.39.4}.
+  \item \textbf{Alert Script (\texttt{scripts/nodemailer\_alerts/package.json}):} \texttt{nodemailer}, \texttt{dotenv}.
+\end{itemize}
+
+\section{Annexure -- 2: Summary of Functional Requirements}
+\begin{itemize}
+  \item \textbf{FR1:} JWT authentication, token revocation blacklist, and 4-role RBAC (\texttt{patient}, \texttt{caregiver}, \texttt{doctor}, \texttt{admin}).
+  \item \textbf{FR2:} Patient, medical record, and vitals CRUD with Pydantic v2 validation and idempotency support.
+  \item \textbf{FR3:} Deterministic PHI de-identification (\texttt{DeIdentifier}) and pre-cloud regex boundary enforcement (\texttt{PHIScanner}).
+  \item \textbf{FR4:} Asynchronous \texttt{202 Accepted} hybrid analysis pipeline (\texttt{TaskQueue}, \texttt{GroqCoordinator}, \texttt{MedicalAnalyzer}, \texttt{HistorySummarizer}).
+  \item \textbf{FR5:} Configurable \texttt{PolicyEngine} rule evaluation and sanitized \texttt{CaregiverNotifier} alert dispatch.
+  \item \textbf{FR6:} Alert acknowledgement, delivery status webhooks, and admin DLQ/queue inspection endpoints.
+  \item \textbf{FR7:} Immutable \texttt{AuditMiddleware} logging and patient audit trail query API.
+  \item \textbf{FR8:} Multi-role React 19 UI with multilingual support (\texttt{en}/\texttt{hi}/\texttt{kn}), Recharts vitals trends, SOS emergency modal, and Groq fallback.
+\end{itemize}
+
+\section{Annexure -- 3: Summary of Non-Functional Requirements}
+\begin{itemize}
+  \item \textbf{NFR1:} Zero PHI leakage across cloud APIs, caregiver notifications, and \texttt{structlog} logs.
+  \item \textbf{NFR2:} Non-blocking API intake (\texttt{202 Accepted}), 10~s cached dependency probes, bounded LLM timeouts.
+  \item \textbf{NFR3:} 3-state circuit breakers, exponential backoff retries, dead-letter queues, and startup task crash recovery.
+  \item \textbf{NFR4:} Fernet field-level encryption at rest, TLS in transit, security headers, rate limiting, and injection defenses.
+  \item \textbf{NFR5:} Modular repository/adapter architecture with Motor$\rightarrow$PyMongo abstraction and 436 automated tests.
+  \item \textbf{NFR6:} Structured JSON logging, Prometheus \texttt{/api/v1/metrics}, and OpenTelemetry OTLP distributed tracing.
+\end{itemize}
+
+\section{Sample Git Source Code Repository Structure}
+\begin{verbatim}
+AI_Medical_Multi_Agent/
+|-- .github/
+|   |-- instructions/PHASE_EXECUTION.instructions.md
+|   `-- workflows/ci.yml
+|-- backend/
+|   |-- app/
+|   |   |-- api/v1/          # 11 FastAPI routers, auth deps, error handlers
+|   |   |-- core/            # config, privacy, security, encryption, audit
+|   |   |-- db/              # AsyncMongoClient + 8 repositories
+|   |   |-- models/          # Pydantic v2 domain models
+|   |   |-- services/        # coordinator, local_agents, notifications, queue
+|   |   |-- workers/         # analysis_worker.py, summarization_worker.py
+|   |   `-- main.py          # FastAPI lifespan & middleware wiring
+|   |-- docs/                # architecture.md, setup.md
+|   |-- tests/               # unit, integration, security, privacy, chaos
+|   |-- Dockerfile
+|   |-- pyproject.toml
+|   |-- requirements.txt
+|   `-- test_medgemma.py
+|-- docs/                    # CONTINUITY, DASHBOARDS, DATA_FLOW_SECURITY, etc.
+|-- frontend/
+|   |-- src/
+|   |   |-- components/      # Layout/ & Views/ (8 views)
+|   |   |-- context/         # AppContext.jsx
+|   |   |-- data/            # mockData.js (en/hi/kn translations)
+|   |   `-- services/        # apiService.js, groqService.js
+|   |-- Dockerfile
+|   |-- nginx.conf
+|   `-- package.json
+|-- scripts/
+|   `-- nodemailer_alerts/   # Standalone Node.js Gmail SMTP alert utility
+|-- docker-compose.yml
+|-- PHASE_1_FOUNDATION.md ... PHASE_5_HARDENING_COMPLIANCE.md
+|-- AGENTS.md
+|-- Readme.md
+`-- report.tex
+\end{verbatim}
+
+\section{Annexure -- 4: Deployment and Test Evidence}
+Table~\ref{tab:evidence} lists the repository and deployment artifacts captured as evidence for this report.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \caption{Deployment and test evidence}
+  \label{tab:evidence}
+  \begin{tabularx}{\textwidth}{L{5.6cm} Y}
+    \toprule
+    \textbf{Evidence Item} & \textbf{Reference in Report / Repository} \\
+    \midrule
+    Containerized deployment definition \& Nginx config & \texttt{docker-compose.yml}, \texttt{backend/Dockerfile}, \texttt{frontend/Dockerfile}, \texttt{frontend/nginx.conf} \\
+    Frontend \& API integration modules & \texttt{frontend/src/services/apiService.js}, \texttt{ChatArea.jsx}, \texttt{backend/app/main.py} \\
+    Verified local MedGemma-4B Ollama diagnostic log & \texttt{medgemma\_test\_20261116\_045952.log} \\
+    Privacy \& unit test execution logs (130 passed in session) & \texttt{backend/tests/privacy/test\_privacy\_validation.py}, \texttt{backend/pyproject.toml} \\
+    Benchmark evaluation \& IEEE manuscript & \texttt{report.tex} \\
+    Git commit history (15 commits) \& phase specs & \texttt{PHASE\_INDEX.md}, \texttt{Readme.md} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\end{document}

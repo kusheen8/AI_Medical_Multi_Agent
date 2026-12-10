@@ -48,18 +48,21 @@ class TestSettings:
 
     def test_settings_missing_gemini_key_raises(self) -> None:
         """Settings should fail validation when GROQ_API_KEY is missing."""
+        get_settings.cache_clear()
         env = {k: v for k, v in VALID_ENV.items() if k != "GROQ_API_KEY"}
         with patch.dict(os.environ, env, clear=True):
             with pytest.raises(ValidationError) as exc_info:
-                Settings()  # type: ignore[call-arg]
+                # _env_file=None prevents pydantic-settings from loading the real .env file
+                Settings(_env_file=None)  # type: ignore[call-arg]
         assert "GROQ_API_KEY" in str(exc_info.value)
 
     def test_settings_missing_mongodb_uri_raises(self) -> None:
         """Settings should fail validation when MONGODB_URI is missing."""
+        get_settings.cache_clear()
         env = {k: v for k, v in VALID_ENV.items() if k != "MONGODB_URI"}
         with patch.dict(os.environ, env, clear=True):
             with pytest.raises(ValidationError) as exc_info:
-                Settings()  # type: ignore[call-arg]
+                Settings(_env_file=None)  # type: ignore[call-arg]
         assert "MONGODB_URI" in str(exc_info.value)
 
     def test_settings_custom_values(self) -> None:

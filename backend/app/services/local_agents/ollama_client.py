@@ -84,10 +84,14 @@ class OllamaClient:
         start = time.perf_counter()
 
         try:
-            response = await self._client.chat(
-                model=self._model,
-                messages=self._build_messages(prompt, system_prompt),
-                options={"num_predict": 2048},
+            import asyncio
+            response = await asyncio.wait_for(
+                self._client.chat(
+                    model=self._model,
+                    messages=self._build_messages(prompt, system_prompt),
+                    options={"num_predict": 2048},
+                ),
+                timeout=effective_timeout,
             )
 
             latency_ms = (time.perf_counter() - start) * 1000
@@ -120,7 +124,7 @@ class OllamaClient:
             raise OllamaUnavailableError(
                 f"Ollama is not reachable at {self._base_url}: {exc}"
             ) from exc
-        except httpx.TimeoutException as exc:
+        except (httpx.TimeoutException, asyncio.TimeoutError) as exc:
             latency_ms = (time.perf_counter() - start) * 1000
             await logger.aerror(
                 "ollama_timeout",

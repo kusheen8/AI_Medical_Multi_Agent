@@ -81,6 +81,11 @@ class AlertCreate(BaseModel):
         description="Notification channels to use.",
         json_schema_extra={"example": ["sms", "email"]},
     )
+    caregiver_contacts: dict[str, str] | None = Field(
+        default=None,
+        description="Optional mapping of notification channels to recipient addresses.",
+        json_schema_extra={"example": {"email": "caregiver@example.com"}},
+    )
 
     @field_validator("patient_id")
     @classmethod

@@ -1,7 +1,7 @@
 """
 Health check service for verifying external dependency connectivity.
 
-Checks MongoDB, Ollama, and Gemini API status with latency measurement.
+Checks MongoDB, Ollama, and Groq API status with latency measurement.
 Results are cached with a configurable TTL to avoid excessive calls.
 """
 
@@ -102,7 +102,7 @@ class HealthService:
 
         checks.append(await self._check_mongodb())
         checks.append(await self._check_ollama())
-        checks.append(await self._check_gemini())
+        checks.append(await self._check_groq())
 
         return checks
 
@@ -170,47 +170,52 @@ class HealthService:
                 error=str(exc),
             )
 
-    async def _check_gemini(self) -> DependencyCheck:
-        """Check Gemini API connectivity by listing models.
+    async def _check_groq(self) -> DependencyCheck:
+        """Check Groq API connectivity by listing available models.
 
-        Uses a lightweight models.list call to verify API key validity
-        without consuming generation quota.
+        Uses the lightweight GET /openai/v1/models endpoint with Bearer
+        authentication to verify key validity without consuming generation quota.
         """
         start = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 resp = await client.get(
-                    "https://generativelanguage.googleapis.com/v1beta/models",
-                    params={"key": self._settings.GEMINI_API_KEY},
+                    "https://api.groq.com/openai/v1/models",
+                    headers={"Authorization": f"Bearer {self._settings.GROQ_API_KEY}"},
                 )
             latency = (time.perf_counter() - start) * 1000
 
             if resp.status_code == 200:
+                data = resp.json()
+                model_ids = [m.get("id", "") for m in data.get("data", [])]
                 return DependencyCheck(
-                    name="gemini",
+                    name="groq",
                     status=DependencyStatus.HEALTHY,
                     latency_ms=latency,
-                    details={"authenticated": True},
+                    details={
+                        "authenticated": True,
+                        "models_available": len(model_ids),
+                    },
                 )
-            elif resp.status_code == 403:
+            elif resp.status_code in (401, 403):
                 return DependencyCheck(
-                    name="gemini",
+                    name="groq",
                     status=DependencyStatus.UNHEALTHY,
                     latency_ms=latency,
                     error="Invalid API key or insufficient permissions",
                 )
             else:
                 return DependencyCheck(
-                    name="gemini",
+                    name="groq",
                     status=DependencyStatus.DEGRADED,
                     latency_ms=latency,
                     error=f"HTTP {resp.status_code}",
                 )
         except Exception as exc:
             latency = (time.perf_counter() - start) * 1000
-            await logger.awarning("health_check_gemini_failed", error=str(exc))
+            await logger.awarning("health_check_groq_failed", error=str(exc))
             return DependencyCheck(
-                name="gemini",
+                name="groq",
                 status=DependencyStatus.UNHEALTHY,
                 latency_ms=latency,
                 error=str(exc),

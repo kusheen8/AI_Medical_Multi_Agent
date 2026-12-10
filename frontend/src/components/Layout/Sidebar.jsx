@@ -4,25 +4,28 @@ import { AppContext } from "../../context/AppContext";
 import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, COLORS } from "../../data/mockData";
 
 export default function Sidebar() {
-  const { T, activeAgent, setActiveAgent, agentStatus, sidebarOpen, setSidebarOpen, userData, userRole } = useContext(AppContext);
+  const { T, activeAgent, setActiveAgent, agentStatus, sidebarOpen, setSidebarOpen, userData, userRole, backendOnline, logoutUser } = useContext(AppContext);
   const location = useLocation();
   const navigate = useNavigate();
 
   // Route Maps based on role
-  const routeMapPatient = { dashboard: "/", chat: "/chat", doctors: "/doctors", records: "/records" };
-  const routeMapDoctor = { dashboard: "/", records: "/records", profile: "/profile" };
-  const routeMapAdmin = { dashboard: "/", doctors: "/doctors", patients: "/patients", profile: "/profile" };
+  const routeMapPatient = { dashboard: "/", chat: "/chat", doctors: "/doctors", records: "/records", alerts: "/alerts" };
+  const routeMapDoctor = { dashboard: "/", records: "/records", alerts: "/alerts", profile: "/profile" };
+  const routeMapAdmin = { dashboard: "/", doctors: "/doctors", patients: "/patients", alerts: "/alerts", profile: "/profile" };
 
   let currentRouteMap = routeMapPatient;
   let navLabels = T.nav;
-  let navIcons = { dashboard: "⬡", chat: "◫", doctors: "✦", records: "◩", patients: "👥", profile: "⚙️" };
+  let navIcons = { dashboard: "⬡", chat: "◫", doctors: "✦", records: "◩", patients: "👥", alerts: "🔔", profile: "⚙️" };
 
   if (userRole === "doctor") {
     currentRouteMap = routeMapDoctor;
-    navLabels = { dashboard: "Clinic Dashboard", records: "Patient Case Files", profile: "My Settings" };
+    navLabels = { dashboard: "Clinic Dashboard", records: "Patient Case Files", alerts: "Alert Center", profile: "My Settings" };
   } else if (userRole === "admin") {
     currentRouteMap = routeMapAdmin;
-    navLabels = { dashboard: "System Hub", doctors: "Manage Doctors", patients: "Manage Patients", profile: "Config" };
+    navLabels = { dashboard: "System Hub", doctors: "Manage Doctors", patients: "Manage Patients", alerts: "Alert Center", profile: "Config" };
+  } else {
+    // patient — extend default T.nav with alerts
+    navLabels = { ...T.nav, alerts: "Alert Center" };
   }
 
   const currentTab = Object.keys(currentRouteMap).find(key => currentRouteMap[key] === location.pathname) || "profile";
@@ -101,14 +104,20 @@ export default function Sidebar() {
       </nav>
 
       <div style={{ padding: "14px 16px 22px", borderTop: "1px solid #E8F2EE" }}>
+        {/* Backend status */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 12, padding: "5px 10px", borderRadius: 20, background: backendOnline ? "#E6F5EE" : "#FFF3CD", border: `1px solid ${backendOnline ? "#b7dfc8" : "#ffdca0"}` }}>
+          <span style={{ width: 7, height: 7, borderRadius: "50%", background: backendOnline ? "#22c55e" : "#f59e0b", display: "inline-block" }} />
+          <span style={{ fontSize: 10, fontFamily: "'DM Sans',sans-serif", fontWeight: 600, color: backendOnline ? "#1a7a4a" : "#856404", flex: 1 }}>{backendOnline ? "Backend Online" : "Demo Mode"}</span>
+        </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div className="hbtn" onClick={() => { navigate("/profile"); setSidebarOpen(false); }} style={{ width: 34, height: 34, borderRadius: "50%", background: COLORS.PM, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 12, fontWeight: 500 }}>
             {userData.name.split(" ").map(n=>n[0]).join("")}
           </div>
-          <div>
+          <div style={{ flex: 1 }}>
             <div style={{ fontSize: 13, fontWeight: 500, color: "#1a2e25", fontFamily: "'DM Sans',sans-serif" }}>{userData.name}</div>
             <div style={{ fontSize: 11, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>ID: {userData.id}</div>
           </div>
+          <button onClick={logoutUser} className="hbtn" style={{ fontSize: 11, background: "#FEE2E2", color: "#DC2626", border: "none", padding: "4px 8px", borderRadius: 8, cursor: "pointer" }} title="Logout">⏻</button>
         </div>
       </div>
     </aside>

@@ -37,6 +37,7 @@ class PrivacyFilter:
         patient_doc: dict[str, Any],
         symptoms: str | None = None,
         date_range: dict[str, str] | None = None,
+        history_count: int | None = None,
     ) -> dict[str, Any]:
         """Prepare a de-identified context dictionary for the cloud coordinator.
 
@@ -46,6 +47,7 @@ class PrivacyFilter:
             patient_doc: Raw patient document from MongoDB.
             symptoms: Optional raw symptom text (will be categorized).
             date_range: Optional date range for history queries.
+            history_count: Optional count of historical records (e.g. vitals).
 
         Returns:
             De-identified context dict safe for cloud transmission.
@@ -60,6 +62,9 @@ class PrivacyFilter:
 
         if date_range:
             context["date_range"] = date_range
+
+        if history_count is not None:
+            context["history_count"] = history_count
 
         # Final validation — belt and suspenders
         validate_cloud_payload(context)

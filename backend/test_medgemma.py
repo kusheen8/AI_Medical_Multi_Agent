@@ -7,9 +7,8 @@ import time
 import logging
 from datetime import datetime
 
-OLLAMA_URL = "http://localhost:11434"
-MODEL = "MedAIBase/MedGemma1.5:4b"
-
+OLLAMA_URL="http://localhost:11434"
+MODEL="medgemma:4b"
 # Configure logging
 LOG_FILE = f"medgemma_test_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 logging.basicConfig(

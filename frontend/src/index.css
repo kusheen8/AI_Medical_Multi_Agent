@@ -89,13 +89,132 @@ html, body, #root {
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* Media Queries / Responsive */
+/* ── Responsive / Mobile ───────────────────────────────────────────── */
 @media (max-width: 768px) {
-  .sidebar { transform: translateX(-100%); transition: transform .3s; position: fixed !important; z-index: 100; height: 100vh; }
+
+  /* Sidebar: slide in from left */
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform .3s cubic-bezier(.4, 0, .2, 1);
+    position: fixed !important;
+    z-index: 100;
+    height: 100vh;
+    width: 240px !important;
+    min-width: 240px !important;
+  }
   [dir="rtl"] .sidebar { transform: translateX(100%); }
   .sidebar.open { transform: translateX(0) !important; }
+
+  /* Hamburger visible on mobile */
   .menu-toggle { display: flex !important; }
+
+  /* Dim overlay behind open sidebar */
+  .overlay.open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .35);
+    z-index: 99;
+    backdrop-filter: blur(2px);
+  }
+
+  /* Main content fills full width */
   .main-content { margin-left: 0 !important; margin-right: 0 !important; }
-  .overlay.open { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 99; }
+
+  /* Hide text labels that clutter mobile header */
   .hide-mobile { display: none; }
+
+  /* ── Page padding — tighter on small screens ── */
+  .main-content > div[style] {
+    padding: 14px 12px 56px !important;
+  }
+
+  /* ── Header ── */
+  header {
+    padding: 10px 14px !important;
+  }
+  header h1 {
+    font-size: 17px !important;
+  }
+  header p {
+    display: none; /* hide date on tiny screens */
+  }
+
+  /* ── Dashboard banner ── */
+  .premium-banner {
+    padding: 18px 18px !important;
+    border-radius: 16px !important;
+  }
+  .premium-banner::before { width: 100px !important; height: 100px !important; }
+  .premium-banner::after  { display: none; }
+
+  /* ── Vitals cards — single column ── */
+  .vcard { min-width: 0 !important; }
+
+  /* ── Symptom chips — wrap nicely ── */
+  .chip { font-size: 12px !important; padding: 7px 12px !important; }
+
+  /* ── Dashboard cards — 2-col grid on mobile ── */
+  .dcard { border-radius: 14px !important; }
+
+  /* ── Agent buttons in chat — scrollable row ── */
+  .chat-agents-row {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    padding-bottom: 6px !important;
+    gap: 6px !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .chat-agents-row::-webkit-scrollbar { display: none; }
+
+  /* ── Chat message area — full height minus header + input ── */
+  .chat-scroll-area {
+    height: calc(100dvh - 220px) !important;
+    min-height: 300px !important;
+  }
+
+  /* ── Chat input — bigger tap target ── */
+  .cinput {
+    font-size: 16px !important; /* prevents iOS zoom on focus */
+    padding: 12px 14px !important;
+  }
+
+  /* ── Records & Doctors list items ── */
+  .rec-row { flex-direction: column !important; align-items: flex-start !important; gap: 8px !important; }
+  .rec-row-actions { width: 100% !important; justify-content: flex-end !important; }
+
+  /* ── Buttons — better touch targets (min 44px) ── */
+  .tbtn { padding: 13px 12px !important; min-height: 44px; }
+  .hbtn { min-height: 36px; }
+
+  /* ── Modals — full width on mobile ── */
+  .modal-box {
+    width: calc(100vw - 32px) !important;
+    max-width: 100% !important;
+    border-radius: 20px !important;
+    padding: 22px 18px !important;
+  }
+
+  /* ── SOS button — compact label ── */
+  .sos-btn-label { display: none; }
+
+  /* ── Lang dropdown — position adjustment ── */
+  .langmenu { right: -10px !important; min-width: 150px !important; }
+
+  /* ── Admin / Doctor cards ── */
+  .admin-grid { grid-template-columns: 1fr !important; }
+
+  /* ── Line chart container ── */
+  .recharts-responsive-container { height: 160px !important; }
+}
+
+/* ── Extra small (< 400px) ── */
+@media (max-width: 400px) {
+  .main-content > div[style] {
+    padding: 10px 10px 60px !important;
+  }
+  header h1 { font-size: 15px !important; }
+  .premium-banner { padding: 14px !important; border-radius: 14px !important; }
+  .tbtn { font-size: 13px !important; }
 }

@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import structlog
 
 from app.api.v1.error_handlers import register_error_handlers
 from app.api.v1.routes_admin import router as admin_router
@@ -43,6 +44,7 @@ from app.api.v1.routes_health import router as health_router
 from app.api.v1.routes_metrics import router as metrics_router
 from app.api.v1.routes_patients import router as patients_router
 from app.api.v1.routes_records import router as records_router
+from app.api.v1.routes_vitals import router as vitals_router
 from app.api.v1.routes_webhooks import router as webhooks_router
 from app.core.audit import AuditMiddleware
 from app.core.config import get_settings
@@ -65,7 +67,10 @@ from app.services.local_agents.history_summarizer import HistorySummarizer
 from app.services.local_agents.ollama_client import OllamaClient
 from app.services.metrics import MetricsCollector
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
-from app.services.notifications.providers.email_provider import SendGridEmailProvider
+from app.services.notifications.providers.email_provider import (
+    GmailSmtpEmailProvider,
+    SendGridEmailProvider,
+)
 from app.services.notifications.providers.push_provider import FCMPushProvider
 from app.services.notifications.providers.sms_provider import TwilioSMSProvider
 from app.services.privacy_filter import PrivacyFilter
@@ -141,6 +146,11 @@ async def _create_indexes(db_client: AsyncMongoClient) -> None:
         await tasks_col.create_index("created_at")
         await tasks_col.create_index([("status", 1), ("priority", 1), ("created_at", 1)])
 
+        # Vitals index
+        vitals_col = db_client.get_collection("vitals")
+        await vitals_col.create_index("patient_id")
+        await vitals_col.create_index("created_at")
+
         # Policy rules indexes (Phase 4)
         policy_col = db_client.get_collection("policy_rules")
         await policy_col.create_index("name", unique=True)
@@ -211,6 +221,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     trace_repo = TraceRepository(db_client)
     alert_repo = AlertRepository(db_client)
     policy_repo = PolicyRepository(db_client)
+    app.state.patient_repo = patient_repo
+    app.state.alert_repo = alert_repo
 
     # Local agents
     analyzer = MedicalAnalyzer(ollama_client=ollama_client)
@@ -254,11 +266,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         from_number=settings.TWILIO_FROM_NUMBER,
         dry_run=dry_run,
     )
-    email_provider = SendGridEmailProvider(
-        api_key=settings.SENDGRID_API_KEY,
-        from_email=settings.SENDGRID_FROM_EMAIL,
-        dry_run=dry_run,
-    )
+    if settings.EMAIL_PROVIDER == "gmail" or settings.GMAIL_USER:
+        email_provider = GmailSmtpEmailProvider(
+            user=settings.GMAIL_USER,
+            app_password=settings.GMAIL_APP_PASSWORD,
+            from_email=settings.GMAIL_FROM_EMAIL or settings.GMAIL_USER,
+            dry_run=dry_run,
+        )
+    else:
+        email_provider = SendGridEmailProvider(
+            api_key=settings.SENDGRID_API_KEY,
+            from_email=settings.SENDGRID_FROM_EMAIL,
+            dry_run=dry_run,
+        )
     push_provider = FCMPushProvider(
         server_key=settings.FCM_SERVER_KEY,
         dry_run=dry_run,
@@ -403,6 +423,7 @@ def create_app() -> FastAPI:
     app.include_router(records_router)
     app.include_router(audit_router)
     app.include_router(analysis_router)
+    app.include_router(vitals_router)
     # Phase 4 routers
     app.include_router(alerts_router)
     app.include_router(webhooks_router)

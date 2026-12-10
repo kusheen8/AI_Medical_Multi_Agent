@@ -46,6 +46,7 @@ class AlertCreateResponse(BaseModel):
     id: str = Field(json_schema_extra={"example": "507f1f77bcf86cd799439013"})
     created_at: datetime
     status: str = "pending"
+    delivery_receipts: list[DeliveryReceipt] = []
 
 
 class DeliveryStatusResponse(BaseModel):
@@ -137,13 +138,45 @@ async def create_alert(
         metrics.record_alert_created(body.severity.value)
 
     # Dispatch notifications (non-blocking)
+    overall_status = "pending"
+    receipts: list[DeliveryReceipt] = []
     notifier = get_notifier(request)
     if notifier:
         try:
-            patient_context = {"age": "unknown", "risk_tier": body.severity.value}
+            # Attempt to resolve patient age for de-identified context
+            age: Any = "unknown"
+            patient_repo = getattr(request.app.state, "patient_repo", None)
+            if patient_repo:
+                try:
+                    patient = await patient_repo.find_by_id(body.patient_id)
+                    if patient and "dob" in patient:
+                        dob_val = patient["dob"]
+                        if isinstance(dob_val, str):
+                            dob = datetime.fromisoformat(dob_val).date()
+                        elif hasattr(dob_val, "year"):
+                            dob = dob_val
+                        age = datetime.now(timezone.utc).year - dob.year
+                except Exception:
+                    pass
+
+            patient_context = {"age": age, "risk_tier": body.severity.value}
+
+            # Resolve caregiver contacts
+            contacts = dict(body.caregiver_contacts or {})
+            if "email" in body.channels and not contacts.get("email"):
+                settings = getattr(request.app.state, "settings", None)
+                if settings:
+                    default_email = (
+                        getattr(settings, "DEFAULT_CAREGIVER_EMAIL", "")
+                        or getattr(settings, "GMAIL_USER", "")
+                    )
+                    if default_email:
+                        contacts["email"] = default_email
+
             receipts = await notifier.dispatch(
                 alert_doc={**alert_doc, "_id": created["_id"]},
                 patient_context=patient_context,
+                caregiver_contacts=contacts,
             )
             # Store delivery receipts
             for receipt in receipts:
@@ -160,8 +193,10 @@ async def create_alert(
             any_sent = any(r.status == AlertStatus.SENT for r in receipts)
             all_failed = all(r.status == AlertStatus.FAILED for r in receipts)
             if any_sent:
+                overall_status = AlertStatus.SENT.value
                 await alert_repo.update(alert_id, {"status": AlertStatus.SENT.value})
             elif all_failed:
+                overall_status = AlertStatus.FAILED.value
                 await alert_repo.update(alert_id, {"status": AlertStatus.FAILED.value})
         except Exception:
             pass  # Alert is created even if dispatch fails; retry will handle it
@@ -179,7 +214,12 @@ async def create_alert(
             validated_key, idem_repo, "POST", "/api/v1/alerts", response_data, 201
         )
 
-    return AlertCreateResponse(id=alert_id, created_at=now, status="pending")
+    return AlertCreateResponse(
+        id=alert_id,
+        created_at=now,
+        status="pending",
+        delivery_receipts=receipts,
+    )
 
 
 @router.get(

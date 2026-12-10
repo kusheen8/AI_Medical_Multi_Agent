@@ -19,10 +19,13 @@ from app.core.config import get_settings
 def setup_tracing(app: FastAPI) -> None:
     """Initialize OpenTelemetry tracing for the application.
 
-    Sets up the tracer provider, configures the OTLP exporter,
+    Sets up the tracer provider, configures the OTLP exporter when enabled,
     and instruments FastAPI, PyMongo, and HTTPX.
     """
     settings = get_settings()
+
+    if not settings.ENABLE_TRACING and not settings.OTEL_EXPORTER_OTLP_ENDPOINT:
+        return
 
     # Create resource identifying the service
     resource = Resource(attributes={
@@ -32,8 +35,12 @@ def setup_tracing(app: FastAPI) -> None:
     # Set up Tracer Provider
     provider = TracerProvider(resource=resource)
     
-    # Configure OTLP Exporter (can be configured via OTEL_EXPORTER_OTLP_ENDPOINT env var)
-    otlp_exporter = OTLPSpanExporter()
+    # Configure OTLP Exporter only when tracing is explicitly enabled.
+    exporter_kwargs = {}
+    if settings.OTEL_EXPORTER_OTLP_ENDPOINT:
+        exporter_kwargs["endpoint"] = settings.OTEL_EXPORTER_OTLP_ENDPOINT
+
+    otlp_exporter = OTLPSpanExporter(**exporter_kwargs)
     processor = BatchSpanProcessor(otlp_exporter)
     provider.add_span_processor(processor)
 

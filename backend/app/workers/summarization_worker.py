@@ -164,7 +164,11 @@ class SummarizationWorker:
                 error=str(exc),
                 exc_info=True,
             )
-            retried = await self._queue.mark_failed(task_id, str(exc))
+            # Do not retry on InsufficientDataError - it's a business logic error
+            if "InsufficientDataError" in str(type(exc)):
+                retried = await self._queue.mark_failed(task_id, str(exc), max_retries=1)
+            else:
+                retried = await self._queue.mark_failed(task_id, str(exc))
             if not retried:
                 await logger.awarning(
                     "summarization_task_sent_to_dlq",

@@ -11,6 +11,7 @@ import ChatArea from "../Views/ChatArea";
 import DoctorsList from "../Views/DoctorsList";
 import RecordsArea from "../Views/RecordsArea";
 import Profile from "../Views/Profile";
+import AlertsPanel from "../Views/AlertsPanel";
 
 export default function MainLayout() {
   const { isRTL, sidebarOpen, setSidebarOpen, userRole } = useContext(AppContext);
@@ -38,6 +39,8 @@ export default function MainLayout() {
             {(userRole === "patient" || userRole === "admin") && <Route path="/doctors" element={<DoctorsList />} />}
             {(userRole === "patient" || userRole === "doctor") && <Route path="/records" element={<RecordsArea />} />}
             {userRole === "admin" && <Route path="/patients" element={<AdminDashboard />} />}
+            {/* Alerts route — all authenticated roles */}
+            <Route path="/alerts" element={<AlertsPanel />} />
             <Route path="/profile" element={<Profile />} />
           </Routes>
         </div>

@@ -140,3 +140,57 @@ def format_history_summarization_prompt(context: dict) -> tuple[str, str]:
         date_range=date_range_str,
     )
     return HISTORY_SUMMARIZATION_SYSTEM_PROMPT, user_prompt
+
+
+# ── Vitals Analysis Prompt ───────────────────────────────────────────────
+
+VITALS_ANALYSIS_SYSTEM_PROMPT = """\
+You are a medical reasoning coordinator. Your role is to generate structured \
+reasoning instructions for a local medical analyzer agent focusing on vitals trends.
+
+CRITICAL RULES:
+1. Do NOT include any patient names, dates of birth, addresses, or identifiers.
+2. Your output is a REASONING TRACE — instructions for analysis, not the analysis itself.
+3. Output MUST be valid JSON matching the schema below.
+
+Output JSON Schema:
+{
+    "instructions": "Step-by-step reasoning instructions for the local analyzer to review vitals",
+    "allowed_data_classes": ["vitals", "history"],
+    "focus_areas": ["list", "of", "vital", "signs", "to", "prioritize"],
+    "trend_assessment_criteria": "Criteria for determining if a trend is concerning",
+    "recommended_actions": ["list", "of", "actions", "to", "recommend"]
+}
+"""
+
+VITALS_ANALYSIS_USER_PROMPT = """\
+Generate a reasoning trace for vitals trend analysis with the following de-identified context:
+
+Patient Profile:
+- Age bracket: {age_bracket}
+- Sex: {sex}
+- Condition categories: {condition_categories}
+- Medication count: {medication_count}
+
+Vitals Information:
+- Number of records in history: {history_count}
+
+Task: Generate step-by-step instructions for a local medical analyzer to:
+1. Analyze the patient's current vitals in context of their history and profile
+2. Identify potential concerning trends (e.g., rising BP, dropping SpO2)
+3. Assess the clinical significance of these trends
+4. Generate actionable clinical recommendations
+
+Remember: Output ONLY the JSON reasoning trace. No patient identifiers.
+"""
+
+def format_vitals_analysis_prompt(context: dict) -> tuple[str, str]:
+    """Format the vitals analysis prompt with de-identified context."""
+    user_prompt = VITALS_ANALYSIS_USER_PROMPT.format(
+        age_bracket=context.get("age_bracket", "unknown"),
+        sex=context.get("sex", "unknown"),
+        condition_categories=", ".join(context.get("condition_categories", [])) or "none",
+        medication_count=context.get("medication_count", 0),
+        history_count=context.get("history_count", 0),
+    )
+    return VITALS_ANALYSIS_SYSTEM_PROMPT, user_prompt

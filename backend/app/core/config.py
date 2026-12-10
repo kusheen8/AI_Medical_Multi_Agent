@@ -6,6 +6,7 @@ All required variables are validated at startup — missing values cause immedia
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,7 +20,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", str(Path(__file__).resolve().parent.parent.parent / ".env")),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
     # ── Local LLM via Ollama (required) ──
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "medgemma:4b"
-    OLLAMA_TIMEOUT: int = 30
+    OLLAMA_TIMEOUT: int = 10
 
     # ── Cloud Coordinator ──
     GROQ_MODEL: str = "meta-llama/llama-4-scout-17b-16e-instruct"
@@ -60,6 +61,13 @@ class Settings(BaseSettings):
     SENDGRID_FROM_EMAIL: str = ""
     FCM_SERVER_KEY: str = ""
 
+    # Gmail SMTP / Google App Passwords (Phase 4)
+    EMAIL_PROVIDER: str = "gmail"
+    GMAIL_USER: str = ""
+    GMAIL_APP_PASSWORD: str = ""
+    GMAIL_FROM_EMAIL: str = ""
+    DEFAULT_CAREGIVER_EMAIL: str = ""
+
     # ── Webhook & Security (Phase 4) ──
     WEBHOOK_SIGNING_SECRET: str = ""
     ADMIN_API_KEY: str = "dev-admin-key"
@@ -74,7 +82,7 @@ class Settings(BaseSettings):
 
     # ── Circuit Breaker Config (Phase 4) ──
     CIRCUIT_BREAKER_FAILURE_THRESHOLD: int = 5
-    CIRCUIT_BREAKER_RECOVERY_TIMEOUT: float = 30.0
+    CIRCUIT_BREAKER_RECOVERY_TIMEOUT: float = 10.0
 
     # ── Phase 5: Authentication & Authorization ──
     JWT_SECRET_KEY: str = "dev-secret-key-change-in-production"
@@ -93,6 +101,10 @@ class Settings(BaseSettings):
     # ── Phase 5: Field Encryption ──
     FIELD_ENCRYPTION_KEY: str = ""  # Fernet key; generate via Fernet.generate_key()
 
+    # ── Phase 5: Distributed Tracing ──
+    ENABLE_TRACING: bool = False
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a list."""
@@ -110,9 +122,7 @@ class Settings(BaseSettings):
 
     @property
     def notification_dry_run_effective(self) -> bool:
-        """Resolve effective dry-run state (always True in dev unless overridden)."""
-        if self.is_development:
-            return True
+        """Resolve effective dry-run state (honors NOTIFICATION_DRY_RUN)."""
         return self.NOTIFICATION_DRY_RUN
 
 

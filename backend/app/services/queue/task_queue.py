@@ -170,7 +170,7 @@ class TaskQueue:
 
     # ── Mark Failed ──────────────────────────────────────────────────────
 
-    async def mark_failed(self, task_id: str, error: str) -> bool:
+    async def mark_failed(self, task_id: str, error: str, max_retries: int | None = None) -> bool:
         """Mark a task as failed and handle retry/DLQ logic.
 
         If retries < max_retries, re-enqueues the task.
@@ -179,6 +179,7 @@ class TaskQueue:
         Args:
             task_id: The task ObjectId string.
             error: Error message describing the failure.
+            max_retries: Optional override for the task's max_retries.
 
         Returns:
             True if the task was re-enqueued for retry, False if sent to DLQ.
@@ -190,9 +191,9 @@ class TaskQueue:
             return False
 
         retries = doc.get("retries", 0) + 1
-        max_retries = doc.get("max_retries", self.MAX_RETRIES)
+        effective_max = max_retries if max_retries is not None else doc.get("max_retries", self.MAX_RETRIES)
 
-        if retries >= max_retries:
+        if retries >= effective_max:
             # Move to dead-letter queue
             await self._collection.find_one_and_update(
                 {"_id": ObjectId(task_id)},

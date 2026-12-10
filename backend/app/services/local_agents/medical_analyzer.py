@@ -86,6 +86,25 @@ Perform the analysis following the reasoning instructions above. \
 Output your structured analysis as JSON.
 """
 
+_ANALYZER_VITALS_USER_PROMPT = """\
+Reasoning Instructions from Coordinator:
+{instructions}
+
+Patient Context:
+- Age: {age}
+- Sex: {sex}
+- Known Conditions: {conditions}
+- Current Medications: {medications}
+- Known Allergies: {allergies}
+
+Vitals History (Recent First):
+{vitals_history}
+
+Perform the trend analysis following the reasoning instructions above. \
+Identify any concerning patterns in the vitals data. \
+Output your structured analysis as JSON.
+"""
+
 
 class MedicalAnalyzer:
     """Local medical analyzer executing trace instructions against PHI.
@@ -104,7 +123,8 @@ class MedicalAnalyzer:
         self,
         trace: dict[str, Any],
         patient_doc: dict[str, Any],
-        symptoms: str,
+        symptoms: str | None = None,
+        vitals_history: list[dict[str, Any]] | None = None,
     ) -> AnalysisResult:
         """Execute a reasoning trace against patient data for symptom analysis.
 
@@ -121,15 +141,32 @@ class MedicalAnalyzer:
             OllamaTimeoutError: If inference exceeds timeout.
         """
         # Build prompt with full PHI context (local only)
-        user_prompt = _ANALYZER_USER_PROMPT.format(
-            instructions=trace.get("instructions", "Analyze the symptoms."),
-            age=self._calculate_age(patient_doc.get("dob", "")),
-            sex=patient_doc.get("sex", "unknown"),
-            conditions=", ".join(patient_doc.get("conditions", [])) or "none",
-            medications=", ".join(patient_doc.get("medications", [])) or "none",
-            allergies=", ".join(patient_doc.get("allergies", [])) or "none",
-            symptoms=symptoms,
-        )
+        if vitals_history:
+            # Format vitals history for the prompt
+            vitals_str = ""
+            for v in vitals_history:
+                ts = v.get("created_at", "unknown")
+                vitals_str += f"- {ts}: HR:{v['heart_rate']} BP:{v['blood_pressure_sys']}/{v['blood_pressure_dia']} SpO2:{v['spo2']}% Temp:{v['temperature']}°F\n"
+
+            user_prompt = _ANALYZER_VITALS_USER_PROMPT.format(
+                instructions=trace.get("instructions", "Analyze the vitals trend."),
+                age=self._calculate_age(patient_doc.get("dob", "")),
+                sex=patient_doc.get("sex", "unknown"),
+                conditions=", ".join(patient_doc.get("conditions", [])) or "none",
+                medications=", ".join(patient_doc.get("medications", [])) or "none",
+                allergies=", ".join(patient_doc.get("allergies", [])) or "none",
+                vitals_history=vitals_str or "No history available",
+            )
+        else:
+            user_prompt = _ANALYZER_USER_PROMPT.format(
+                instructions=trace.get("instructions", "Analyze the symptoms."),
+                age=self._calculate_age(patient_doc.get("dob", "")),
+                sex=patient_doc.get("sex", "unknown"),
+                conditions=", ".join(patient_doc.get("conditions", [])) or "none",
+                medications=", ".join(patient_doc.get("medications", [])) or "none",
+                allergies=", ".join(patient_doc.get("allergies", [])) or "none",
+                symptoms=symptoms or "None reported",
+            )
 
         await logger.ainfo(
             "medical_analysis_started",

@@ -27,6 +27,7 @@ from app.core.privacy import PHILeakageError, validate_cloud_payload
 from app.services.coordinator.prompts import (
     format_history_summarization_prompt,
     format_symptom_analysis_prompt,
+    format_vitals_analysis_prompt,
 )
 from app.services.privacy_filter import PrivacyFilter
 
@@ -83,6 +84,7 @@ class GroqCoordinator:
         patient_doc: dict[str, Any],
         symptoms: str | None = None,
         date_range: dict[str, str] | None = None,
+        history_count: int | None = None,
     ) -> dict[str, Any]:
         """Generate a reasoning trace from de-identified patient context.
 
@@ -112,6 +114,7 @@ class GroqCoordinator:
             patient_doc=patient_doc,
             symptoms=symptoms,
             date_range=date_range,
+            history_count=history_count,
         )
 
         # Step 2: Format prompt
@@ -119,6 +122,8 @@ class GroqCoordinator:
             system_prompt, user_prompt = format_symptom_analysis_prompt(context)
         elif task_type == "history_summarization":
             system_prompt, user_prompt = format_history_summarization_prompt(context)
+        elif task_type == "vitals_analysis":
+            system_prompt, user_prompt = format_vitals_analysis_prompt(context)
         else:
             raise CoordinatorError(f"Unknown task type: {task_type}")
 
