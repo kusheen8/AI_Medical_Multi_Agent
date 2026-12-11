@@ -59,28 +59,38 @@ AI_Medical_Multi_Agent/
 
 ### Option A: Local Development
 
-1. **Backend** (see [backend/docs/setup.md](backend/docs/setup.md) for full details):
+**Prerequisites:** Python 3.10+, Node.js, MongoDB (local or Atlas), Ollama, and a Groq API key.
+
+1. **Start MongoDB & Local LLM (Ollama)** *(start these before the backend)*:
+   - Ensure MongoDB is running locally (e.g., Windows `MongoDB` service on `localhost:27017`) or have a MongoDB Atlas URI ready.
+   - Start Ollama and pull the local medical model:
+     ```bash
+     ollama serve
+     ollama pull medgemma:4b
+     ```
+
+2. **Start the Backend** (see [backend/docs/setup.md](backend/docs/setup.md) for full details):
    ```bash
    cd backend
    python -m venv .venv
    .venv\Scripts\activate          # Windows (or source .venv/bin/activate on macOS/Linux)
    pip install -r requirements.txt
-   cp .env.example .env            # Set GROQ_API_KEY, MONGODB_URI, OLLAMA_BASE_URL
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   cp .env.example .env            # Set GROQ_API_KEY, MONGODB_URI, OLLAMA_BASE_URL, OLLAMA_MODEL
+   python test_medgemma.py         # Optional: verify Ollama + medgemma:4b connectivity
+   python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
+   Verify backend health:
+   - Liveness: `http://localhost:8000/api/v1/health`
+   - Dependencies (MongoDB, Ollama, Groq): `http://localhost:8000/api/v1/health/dependencies`
+   - OpenAPI docs: `http://localhost:8000/docs`
 
-2. **Local LLM (Ollama)**:
-   ```bash
-   ollama pull medgemma:4b
-   python backend/test_medgemma.py
-   ```
-
-3. **Frontend**:
+3. **Start the Frontend**:
    ```bash
    cd frontend
    npm install
    npm run dev
    ```
+   - App URL: `http://localhost:5173/` (Vite proxies `/api` to `http://localhost:8000`; optionally configure `frontend/.env` with `VITE_API_BASE_URL` and `VITE_GROQ_API_KEY` for fallback chat).
 
 ### Option B: Docker Compose
 
