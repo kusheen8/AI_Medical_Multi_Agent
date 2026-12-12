@@ -1,5 +1,8 @@
-import React, { useContext, useRef, useEffect, useState } from "react";
+import React, { useContext, useRef, useEffect, useState, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
+  AlertTriangle,
+  CheckCircle2,
   Download,
   Eye,
   FileText,
@@ -7,12 +10,28 @@ import {
   Pill,
   Sparkles,
   Upload,
+  UserCheck,
 } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
-import { recordsApi, analysisApi } from "../../services/apiService";
+import { recordsApi, analysisApi, patientsApi } from "../../services/apiService";
 import Modal from "../Common/Modal";
 import MarkdownText from "../Common/MarkdownText";
+
+const RISK_STYLES = {
+  Critical: { bg: "var(--danger-bg)", color: "var(--danger)", border: "var(--danger-border)" },
+  Monitoring: { bg: "var(--warning-bg)", color: "var(--warning)", border: "var(--warning-border)" },
+  Stable: { bg: "var(--success-bg)", color: "var(--success)", border: "var(--success-border)" },
+};
+
+function formatShortId(id) {
+  if (!id) return "—";
+  const str = String(id);
+  if (/^[a-f0-9]{24}$/i.test(str)) {
+    return `${str.slice(0, 6)}…${str.slice(-4)}`;
+  }
+  return str;
+}
 
 function RecordTypeIcon({ kind }) {
   if (kind === "prescription") return <Pill size={17} />;
@@ -21,14 +40,73 @@ function RecordTypeIcon({ kind }) {
 }
 
 export default function RecordsArea() {
-  const { T, localRecords, setLocalRecords, userRole, userData, backendOnline, notify } =
-    useContext(AppContext);
+  const {
+    T,
+    localRecords,
+    setLocalRecords,
+    localPatients,
+    syncPatients,
+    userRole,
+    userData,
+    backendOnline,
+    notify,
+  } = useContext(AppContext);
+  const [searchParams, setSearchParams] = useSearchParams();
   const fileInputRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [summaryModal, setSummaryModal] = useState(null);
   const [detailModal, setDetailModal] = useState(null);
+  const [selectedDoctorPatientId, setSelectedDoctorPatientId] = useState(
+    () => searchParams.get("patientId") || ""
+  );
+  const [patientDetailsById, setPatientDetailsById] = useState({});
 
-  const patientId = userData?.patientDbId || userData?.backendId;
+  const isDoctor = userRole === "doctor";
+  const urlPatientId = searchParams.get("patientId") || "";
+
+  useEffect(() => {
+    if (isDoctor && backendOnline) {
+      syncPatients();
+    }
+  }, [isDoctor, backendOnline, syncPatients]);
+
+  const activeDoctorPatient = useMemo(() => {
+    if (!isDoctor || localPatients.length === 0) return null;
+    const candidate = urlPatientId || selectedDoctorPatientId;
+    if (candidate) {
+      const match = localPatients.find(
+        (p) => (p.dbId || p.id) === candidate || p.id === candidate
+      );
+      if (match) return match;
+    }
+    return localPatients[0];
+  }, [isDoctor, localPatients, urlPatientId, selectedDoctorPatientId]);
+
+  const patientId = isDoctor
+    ? activeDoctorPatient?.dbId || activeDoctorPatient?.id || null
+    : userData?.patientDbId || userData?.backendId || null;
+
+  // Fetch full patient details (allergies, conditions, etc.) for clinician banner if not already loaded
+  useEffect(() => {
+    if (!isDoctor || !backendOnline || !activeDoctorPatient?.dbId) return;
+    const targetId = activeDoctorPatient.dbId;
+    if (Array.isArray(activeDoctorPatient.allergies) || patientDetailsById[targetId]) {
+      return;
+    }
+
+    let active = true;
+    patientsApi
+      .get(targetId)
+      .then((full) => {
+        if (!active || !full) return;
+        setPatientDetailsById((prev) => ({ ...prev, [targetId]: full }));
+      })
+      .catch(() => null);
+
+    return () => {
+      active = false;
+    };
+  }, [isDoctor, backendOnline, activeDoctorPatient, patientDetailsById]);
 
   useEffect(() => {
     if (!backendOnline || !patientId) return;
@@ -73,7 +151,9 @@ export default function RecordsArea() {
           setLocalRecords(mapped);
         }
       } catch {
-        // Keep existing records if request fails
+        if (active && isDoctor) {
+          setLocalRecords([]);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -83,7 +163,17 @@ export default function RecordsArea() {
     return () => {
       active = false;
     };
-  }, [backendOnline, patientId, setLocalRecords]);
+  }, [backendOnline, patientId, setLocalRecords, isDoctor]);
+
+  const handleDoctorPatientChange = (e) => {
+    const nextId = e.target.value;
+    setSelectedDoctorPatientId(nextId);
+    if (nextId) {
+      setSearchParams({ patientId: nextId }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const handleUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -250,6 +340,17 @@ export default function RecordsArea() {
     (r) => r.status === "Analyzed" || r.status === "Reviewed"
   ).length;
 
+  const selectedDetail = activeDoctorPatient?.dbId
+    ? patientDetailsById[activeDoctorPatient.dbId]
+    : null;
+  const selectedAllergies = Array.isArray(selectedDetail?.allergies)
+    ? selectedDetail.allergies
+    : Array.isArray(activeDoctorPatient?.allergies)
+    ? activeDoctorPatient.allergies
+    : null;
+  const selectedRiskStyle =
+    RISK_STYLES[activeDoctorPatient?.status] || RISK_STYLES.Stable;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {/* Summary Modal */}
@@ -257,7 +358,11 @@ export default function RecordsArea() {
         open={Boolean(summaryModal)}
         onClose={() => setSummaryModal(null)}
         title="Medical History Summary"
-        subtitle="Synthesized clinical overview from patient records"
+        subtitle={
+          isDoctor && activeDoctorPatient
+            ? `Synthesized clinical overview for ${activeDoctorPatient.name}`
+            : "Synthesized clinical overview from patient records"
+        }
         maxWidth={580}
       >
         {summaryModal?.status === "processing" || summaryModal?.status === "queued" ? (
@@ -376,13 +481,17 @@ export default function RecordsArea() {
       >
         {detailModal && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14, fontSize: 13.5 }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <span className="badge" style={{ background: detailModal.sc, color: detailModal.tc }}>
                 {detailModal.status}
               </span>
               {detailModal.dbId && (
-                <code className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                  ID: {detailModal.dbId}
+                <code
+                  className="mono"
+                  title={detailModal.dbId}
+                  style={{ fontSize: 11.5, color: "var(--text-muted)" }}
+                >
+                  ID: {formatShortId(detailModal.dbId)}
                 </code>
               )}
             </div>
@@ -421,6 +530,157 @@ export default function RecordsArea() {
         )}
       </Modal>
 
+      {/* Clinician Patient Selector & Banner */}
+      {isDoctor && (
+        <div
+          className="clinical-header-card"
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: 16,
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                fontWeight: 600,
+                color: COLORS.P,
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                marginBottom: 4,
+              }}
+            >
+              <UserCheck size={14} />
+              Viewing Patient Case Files
+            </div>
+
+            {activeDoctorPatient ? (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <h2 style={{ fontSize: 21, fontWeight: 700, color: "var(--text-primary)" }}>
+                    {activeDoctorPatient.name}
+                  </h2>
+                  <span
+                    className="mono"
+                    title={patientId || ""}
+                    style={{
+                      fontSize: 11.5,
+                      color: "var(--text-muted)",
+                      background: "var(--bg-subtle)",
+                      border: "1px solid var(--border-default)",
+                      borderRadius: 4,
+                      padding: "2px 7px",
+                    }}
+                  >
+                    {formatShortId(patientId)}
+                  </span>
+                  <span
+                    className="badge"
+                    style={{
+                      background: selectedRiskStyle.bg,
+                      color: selectedRiskStyle.color,
+                      border: `1px solid ${selectedRiskStyle.border}`,
+                    }}
+                  >
+                    {activeDoctorPatient.status}
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                  {selectedAllergies === null ? (
+                    <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                      Allergies: Not loaded
+                    </span>
+                  ) : selectedAllergies.length > 0 ? (
+                    <span
+                      role="alert"
+                      className="badge"
+                      style={{
+                        background: "var(--danger-bg)",
+                        color: "var(--danger)",
+                        border: "1px solid var(--danger-border)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontSize: 12,
+                      }}
+                    >
+                      <AlertTriangle size={12} />
+                      Allergies: {selectedAllergies.join(", ")}
+                    </span>
+                  ) : (
+                    <span
+                      className="badge"
+                      style={{
+                        background: "var(--success-bg)",
+                        color: "var(--success)",
+                        border: "1px solid var(--success-border)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontSize: 12,
+                      }}
+                    >
+                      <CheckCircle2 size={12} />
+                      No known drug allergies (NKDA)
+                    </span>
+                  )}
+
+                  {activeDoctorPatient.assignedDoctor && (
+                    <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                      · Assigned: {activeDoctorPatient.assignedDoctor}
+                    </span>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p style={{ fontSize: 13.5, color: "var(--text-muted)" }}>
+                No patients available in the roster.
+              </p>
+            )}
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 240, flex: "0 1 300px" }}>
+            <label className="field-label" htmlFor="clinician-patient-select" style={{ marginBottom: 0 }}>
+              Switch Patient Case
+            </label>
+            <select
+              id="clinician-patient-select"
+              className="field-input"
+              value={patientId || ""}
+              onChange={handleDoctorPatientChange}
+              disabled={localPatients.length === 0}
+            >
+              {localPatients.length === 0 ? (
+                <option value="">No patients available</option>
+              ) : (
+                localPatients.map((p) => {
+                  const idVal = p.dbId || p.id;
+                  return (
+                    <option key={idVal} value={idVal}>
+                      {p.name} ({p.status}) · {formatShortId(idVal)}
+                    </option>
+                  );
+                })
+              )}
+            </select>
+
+            {backendOnline && patientId && (
+              <button type="button" className="btn btn-soft" onClick={generateHistorySummary}>
+                <Sparkles size={15} />
+                Summarize History
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Summary Stats */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 14 }}>
         {[
@@ -444,7 +704,7 @@ export default function RecordsArea() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <h2 style={{ fontSize: 17, fontWeight: 700, color: "var(--text-primary)" }}>
-            {userRole === "doctor" ? "Patient Case Files" : T.recordsTitle}
+            {isDoctor ? "Patient Case Files" : T.recordsTitle}
           </h2>
           {backendOnline && (
             <span className="badge" style={{ background: "var(--success-bg)", color: "var(--success)" }}>
@@ -489,12 +749,14 @@ export default function RecordsArea() {
           </div>
         ) : localRecords.length === 0 ? (
           <div style={{ padding: 36, textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
-            No records on file yet. Upload a lab report or prescription to get started.
+            {isDoctor
+              ? "No medical records on file for this patient yet."
+              : "No records on file yet. Upload a lab report or prescription to get started."}
           </div>
         ) : (
           localRecords.map((r, i, arr) => (
             <div
-              key={`${r.type}-${i}`}
+              key={r.dbId || `${r.type}-${i}`}
               style={{
                 padding: "14px 18px",
                 borderBottom: i < arr.length - 1 ? "1px solid var(--border-default)" : "none",

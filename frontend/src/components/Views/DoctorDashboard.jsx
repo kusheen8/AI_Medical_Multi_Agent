@@ -1,5 +1,6 @@
-import React, { useContext, useState, useEffect } from "react";
-import { FilePlus2, Video } from "lucide-react";
+import React, { useContext, useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, FilePlus2, FileText, Search, Video } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
 import { patientsApi, recordsApi } from "../../services/apiService";
@@ -11,6 +12,33 @@ const RISK_BADGES = {
   Stable: { bg: "var(--success-bg)", color: "var(--success)" },
 };
 
+const FREQUENCY_OPTIONS = [
+  "Once daily",
+  "Twice daily",
+  "Three times daily",
+  "Every 6 hours",
+  "Every 8 hours",
+  "At bedtime",
+  "As needed (PRN)",
+];
+
+const INITIAL_RX_FORM = {
+  medicationName: "",
+  dosage: "",
+  frequency: "Twice daily",
+  duration: "",
+  instructions: "",
+};
+
+function formatShortId(id) {
+  if (!id) return "—";
+  const str = String(id);
+  if (/^[a-f0-9]{24}$/i.test(str)) {
+    return `${str.slice(0, 6)}…${str.slice(-4)}`;
+  }
+  return str;
+}
+
 export default function DoctorDashboard() {
   const {
     userData,
@@ -21,17 +49,56 @@ export default function DoctorDashboard() {
     syncPatients,
     notify,
   } = useContext(AppContext);
+  const navigate = useNavigate();
 
   const [prescribeModal, setPrescribeModal] = useState(null);
-  const [prescriptionText, setPrescriptionText] = useState("");
+  const [rxForm, setRxForm] = useState(INITIAL_RX_FORM);
+  const [allergiesLoading, setAllergiesLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [videoPatient, setVideoPatient] = useState("");
   const [rosterScope, setRosterScope] = useState("mine"); // "mine" | "all"
+  const [searchQuery, setSearchQuery] = useState("");
+  const [riskFilter, setRiskFilter] = useState("all");
 
   useEffect(() => {
     if (backendOnline) syncPatients();
   }, [backendOnline, syncPatients]);
+
+  const openPrescribeModal = async (patient) => {
+    setRxForm(INITIAL_RX_FORM);
+    setPrescribeModal(patient);
+
+    if (backendOnline && patient.dbId && !Array.isArray(patient.allergies)) {
+      setAllergiesLoading(true);
+      try {
+        const full = await patientsApi.get(patient.dbId);
+        const allergies = Array.isArray(full?.allergies) ? full.allergies : [];
+        const medications = Array.isArray(full?.medications) ? full.medications : [];
+        const conditions = Array.isArray(full?.conditions) ? full.conditions : patient.conditions || [];
+        setPrescribeModal((prev) =>
+          prev && prev.dbId === patient.dbId
+            ? { ...prev, allergies, medications, conditions }
+            : prev
+        );
+        setLocalPatients((prev) =>
+          prev.map((p) =>
+            p.dbId === patient.dbId ? { ...p, allergies, medications, conditions } : p
+          )
+        );
+      } catch {
+        // Non-fatal; fallback to empty allergies
+      } finally {
+        setAllergiesLoading(false);
+      }
+    }
+  };
+
+  const closePrescribeModal = () => {
+    setPrescribeModal(null);
+    setRxForm(INITIAL_RX_FORM);
+    setAllergiesLoading(false);
+  };
 
   const handleStatusChange = async (patient, newStatus) => {
     setLocalPatients((prev) =>
@@ -53,12 +120,22 @@ export default function DoctorDashboard() {
 
   const handlePrescribeSubmit = async (e) => {
     e.preventDefault();
-    if (!prescriptionText.trim() || !prescribeModal) return;
+    const medName = rxForm.medicationName.trim();
+    const dosage = rxForm.dosage.trim();
+    const frequency = rxForm.frequency.trim();
+    const duration = rxForm.duration.trim();
+    const instructions = rxForm.instructions.trim();
+
+    if (!medName || !dosage || !frequency || !duration || !prescribeModal) return;
     setSubmitting(true);
+
+    const rxSummary = `${medName} ${dosage} — ${frequency}, for ${duration}${
+      instructions ? ` (${instructions})` : ""
+    }`;
 
     const newRecord = {
       kind: "prescription",
-      type: `Prescription: ${prescriptionText.trim()}`,
+      type: `Prescription: ${medName} ${dosage}`,
       date: new Date().toLocaleDateString("en-GB", {
         day: "numeric",
         month: "short",
@@ -68,22 +145,28 @@ export default function DoctorDashboard() {
       status: "Active",
       sc: "var(--warning-bg)",
       tc: "var(--warning)",
-      notes: prescriptionText.trim(),
+      notes: rxSummary,
     };
     setLocalRecords((prev) => [newRecord, ...prev]);
 
     if (backendOnline && prescribeModal.dbId) {
-      const rxText = prescriptionText.trim();
       try {
         await recordsApi.create({
           patient_id: prescribeModal.dbId,
-          symptoms: `Prescription order: ${rxText}`,
-          analysis_result: rxText,
+          symptoms: `Prescription order: ${rxSummary}`,
+          analysis_result: rxSummary,
           risk_level: "low",
           record_type: "prescription",
-          title: `Prescription: ${rxText}`,
+          title: `Prescription: ${medName} ${dosage}`,
           physician_name: userData.name,
-          notes: rxText,
+          notes: rxSummary,
+          entities: {
+            medication: medName,
+            dosage,
+            frequency,
+            duration,
+            ...(instructions ? { instructions } : {}),
+          },
         });
         notify(`Prescription issued for ${prescribeModal.name}.`, "success");
       } catch (err) {
@@ -93,8 +176,7 @@ export default function DoctorDashboard() {
       notify(`Prescription recorded for ${prescribeModal.name} (demo mode).`, "info");
     }
 
-    setPrescribeModal(null);
-    setPrescriptionText("");
+    closePrescribeModal();
     setSubmitting(false);
   };
 
@@ -105,44 +187,179 @@ export default function DoctorDashboard() {
     setVideoModalOpen(false);
   };
 
-  const myPatients = localPatients.filter(
-    (p) => p.assignedDoctor && p.assignedDoctor === userData.name
+  const myPatients = useMemo(
+    () => localPatients.filter((p) => p.assignedDoctor && p.assignedDoctor === userData.name),
+    [localPatients, userData.name]
   );
-  const visiblePatients =
+
+  const scopedPatients =
     rosterScope === "mine" && myPatients.length > 0 ? myPatients : localPatients;
 
-  const criticalCount = visiblePatients.filter((p) => p.status === "Critical").length;
-  const monitoringCount = visiblePatients.filter((p) => p.status === "Monitoring").length;
+  const visiblePatients = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return scopedPatients.filter((p) => {
+      if (riskFilter !== "all" && p.status !== riskFilter) return false;
+      if (!q) return true;
+      const condText = Array.isArray(p.conditions) ? p.conditions.join(" ").toLowerCase() : "";
+      return (
+        (p.name || "").toLowerCase().includes(q) ||
+        String(p.id || "").toLowerCase().includes(q) ||
+        (p.assignedDoctor || "").toLowerCase().includes(q) ||
+        condText.includes(q)
+      );
+    });
+  }, [scopedPatients, searchQuery, riskFilter]);
+
+  const criticalCount = scopedPatients.filter((p) => p.status === "Critical").length;
+  const monitoringCount = scopedPatients.filter((p) => p.status === "Monitoring").length;
+
+  const modalAllergies = Array.isArray(prescribeModal?.allergies)
+    ? prescribeModal.allergies.filter(Boolean)
+    : [];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {/* Write Prescription Modal */}
       <Modal
         open={Boolean(prescribeModal)}
-        onClose={() => setPrescribeModal(null)}
+        onClose={closePrescribeModal}
         title="Write Prescription"
         subtitle={
           prescribeModal
             ? `Issuing medication order for ${prescribeModal.name}`
             : ""
         }
-        maxWidth={430}
+        maxWidth={480}
       >
         <form onSubmit={handlePrescribeSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* Clinical Allergy Warning */}
+          {allergiesLoading ? (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 8,
+                background: "var(--bg-subtle)",
+                border: "1px solid var(--border-default)",
+                fontSize: 12.5,
+                color: "var(--text-muted)",
+              }}
+            >
+              Checking patient allergy profile...
+            </div>
+          ) : modalAllergies.length > 0 ? (
+            <div
+              role="alert"
+              style={{
+                padding: "11px 14px",
+                borderRadius: 8,
+                background: "var(--danger-bg)",
+                border: "1px solid var(--danger-border)",
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 10,
+              }}
+            >
+              <AlertTriangle size={17} color="var(--danger)" style={{ flexShrink: 0, marginTop: 1 }} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--danger)" }}>
+                  Known Allergies: {modalAllergies.join(", ")}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
+                  Verify drug compatibility and cross-reactivity before prescribing.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: "9px 12px",
+                borderRadius: 8,
+                background: "var(--success-bg)",
+                border: "1px solid var(--success-border)",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: "var(--success)",
+              }}
+            >
+              <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+              No known drug allergies (NKDA) on file
+            </div>
+          )}
+
           <div>
-            <label className="field-label" htmlFor="rx-text">Medication &amp; Dosage</label>
+            <label className="field-label" htmlFor="rx-med-name">Medication Name</label>
             <input
-              id="rx-text"
+              id="rx-med-name"
               autoFocus
               required
               className="field-input"
-              placeholder="e.g. Paracetamol 500mg, twice daily after meals"
-              value={prescriptionText}
-              onChange={(e) => setPrescriptionText(e.target.value)}
+              placeholder="e.g. Paracetamol"
+              value={rxForm.medicationName}
+              onChange={(e) => setRxForm({ ...rxForm, medicationName: e.target.value })}
             />
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-            <button type="button" onClick={() => setPrescribeModal(null)} className="btn btn-secondary">
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label className="field-label" htmlFor="rx-dosage">Dosage</label>
+              <input
+                id="rx-dosage"
+                required
+                className="field-input"
+                placeholder="e.g. 500mg"
+                value={rxForm.dosage}
+                onChange={(e) => setRxForm({ ...rxForm, dosage: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="field-label" htmlFor="rx-frequency">Frequency</label>
+              <select
+                id="rx-frequency"
+                required
+                className="field-input"
+                value={rxForm.frequency}
+                onChange={(e) => setRxForm({ ...rxForm, frequency: e.target.value })}
+              >
+                {FREQUENCY_OPTIONS.map((freq) => (
+                  <option key={freq} value={freq}>
+                    {freq}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label className="field-label" htmlFor="rx-duration">Duration</label>
+              <input
+                id="rx-duration"
+                required
+                className="field-input"
+                placeholder="e.g. 7 days"
+                value={rxForm.duration}
+                onChange={(e) => setRxForm({ ...rxForm, duration: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="field-label" htmlFor="rx-notes">Instructions (Optional)</label>
+              <input
+                id="rx-notes"
+                className="field-input"
+                placeholder="e.g. After meals"
+                value={rxForm.instructions}
+                onChange={(e) => setRxForm({ ...rxForm, instructions: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
+            <button type="button" onClick={closePrescribeModal} className="btn btn-secondary">
               Cancel
             </button>
             <button type="submit" disabled={submitting} className="btn btn-primary">
@@ -216,7 +433,7 @@ export default function DoctorDashboard() {
       {/* KPIs */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 14 }}>
         {[
-          { label: rosterScope === "mine" && myPatients.length > 0 ? "My Patients" : "Total Patients", val: visiblePatients.length, color: COLORS.P },
+          { label: rosterScope === "mine" && myPatients.length > 0 ? "My Patients" : "Total Patients", val: scopedPatients.length, color: COLORS.P },
           { label: "Critical Priority", val: criticalCount, color: "var(--danger)" },
           { label: "Under Monitoring", val: monitoringCount, color: "var(--warning)" },
         ].map((v) => (
@@ -244,24 +461,63 @@ export default function DoctorDashboard() {
               </span>
             )}
           </div>
-          {myPatients.length > 0 && (
-            <div style={{ display: "flex", gap: 6 }}>
-              <button
-                type="button"
-                className={`chip-btn${rosterScope === "mine" ? " selected" : ""}`}
-                onClick={() => setRosterScope("mine")}
-              >
-                My Patients ({myPatients.length})
-              </button>
-              <button
-                type="button"
-                className={`chip-btn${rosterScope === "all" ? " selected" : ""}`}
-                onClick={() => setRosterScope("all")}
-              >
-                All Patients ({localPatients.length})
-              </button>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ position: "relative", minWidth: 200 }}>
+              <Search
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: 10,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-muted)",
+                  pointerEvents: "none",
+                }}
+              />
+              <input
+                type="search"
+                aria-label="Search patient roster"
+                className="field-input"
+                placeholder="Search name, ID, condition..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{ paddingLeft: 30, paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
+              />
             </div>
-          )}
+
+            <select
+              aria-label="Filter roster by risk level"
+              className="field-input"
+              value={riskFilter}
+              onChange={(e) => setRiskFilter(e.target.value)}
+              style={{ width: "auto", paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
+            >
+              <option value="all">All risks</option>
+              <option value="Critical">Critical</option>
+              <option value="Monitoring">Monitoring</option>
+              <option value="Stable">Stable</option>
+            </select>
+
+            {myPatients.length > 0 && (
+              <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  type="button"
+                  className={`chip-btn${rosterScope === "mine" ? " selected" : ""}`}
+                  onClick={() => setRosterScope("mine")}
+                >
+                  My Patients ({myPatients.length})
+                </button>
+                <button
+                  type="button"
+                  className={`chip-btn${rosterScope === "all" ? " selected" : ""}`}
+                  onClick={() => setRosterScope("all")}
+                >
+                  All Patients ({localPatients.length})
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="card" style={{ overflow: "hidden" }}>
@@ -273,6 +529,9 @@ export default function DoctorDashboard() {
               .map((n) => n[0])
               .join("")
               .slice(0, 2);
+            const patientTargetId = p.dbId || p.id;
+            const hasConditions = Array.isArray(p.conditions) && p.conditions.length > 0;
+            const hasAllergies = Array.isArray(p.allergies) && p.allergies.length > 0;
 
             return (
               <div
@@ -304,20 +563,49 @@ export default function DoctorDashboard() {
                   {initials}
                 </div>
 
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-                    {p.name}{" "}
-                    <span className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)", fontWeight: 400 }}>
-                      {p.id}
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
+                      {p.name}
                     </span>
+                    <span
+                      className="mono"
+                      title={p.id}
+                      style={{
+                        fontSize: 11,
+                        color: "var(--text-muted)",
+                        background: "var(--bg-subtle)",
+                        border: "1px solid var(--border-default)",
+                        borderRadius: 4,
+                        padding: "1px 6px",
+                        fontWeight: 500,
+                      }}
+                    >
+                      {formatShortId(p.id)}
+                    </span>
+                    {hasAllergies && (
+                      <span
+                        className="badge"
+                        title={`Allergies: ${p.allergies.join(", ")}`}
+                        style={{
+                          background: "var(--danger-bg)",
+                          color: "var(--danger)",
+                          fontSize: 11,
+                        }}
+                      >
+                        Allergy: {p.allergies[0]}
+                        {p.allergies.length > 1 ? ` +${p.allergies.length - 1}` : ""}
+                      </span>
+                    )}
                   </div>
-                  <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-                    Last Updated: {p.lastVisit}
-                    {p.assignedDoctor && ` · ${p.assignedDoctor}`}
+                  <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 2 }}>
+                    Updated {p.lastVisit}
+                    {p.assignedDoctor ? ` · ${p.assignedDoctor}` : ""}
+                    {hasConditions ? ` · ${p.conditions.slice(0, 2).join(", ")}` : ""}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <select
                     aria-label={`Risk status for ${p.name}`}
                     value={p.status}
@@ -340,7 +628,19 @@ export default function DoctorDashboard() {
 
                   <button
                     type="button"
-                    onClick={() => setPrescribeModal(p)}
+                    onClick={() =>
+                      navigate(`/records?patientId=${encodeURIComponent(patientTargetId)}`)
+                    }
+                    className="btn btn-secondary"
+                    style={{ padding: "6px 11px", fontSize: 12 }}
+                  >
+                    <FileText size={13} />
+                    Records
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openPrescribeModal(p)}
                     className="btn btn-primary"
                     style={{ padding: "6px 12px", fontSize: 12 }}
                   >
@@ -352,9 +652,11 @@ export default function DoctorDashboard() {
             );
           })}
 
-          {localPatients.length === 0 && (
+          {visiblePatients.length === 0 && (
             <div style={{ padding: 28, textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
-              No patients currently registered.
+              {localPatients.length === 0
+                ? "No patients currently registered."
+                : "No patients match the selected filters."}
             </div>
           )}
         </div>
