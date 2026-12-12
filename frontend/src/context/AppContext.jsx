@@ -32,6 +32,43 @@ const setLS = (key, val) => {
   }
 };
 
+const getSS = (key, def) => {
+  try {
+    const val = sessionStorage.getItem(key);
+    return val !== null ? JSON.parse(val) : def;
+  } catch {
+    return def;
+  }
+};
+
+const setSS = (key, val) => {
+  try {
+    if (val === null || val === undefined) {
+      sessionStorage.removeItem(key);
+    } else {
+      sessionStorage.setItem(key, JSON.stringify(val));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const DEFAULT_USER_DATA = {
+  name: "Rohan Kumar",
+  id: "#8821",
+  email: "rohan.kumar@email.com",
+  phone: "+91 9876543210",
+  dob: "1994-05-14",
+  age: 32,
+  bloodGroup: "O+",
+  weight: "72kg",
+  height: "178cm",
+  conditions: [],
+  medications: [],
+  allergies: [],
+  patientDbId: null,
+};
+
 function normalizeRiskLabel(val) {
   const lower = String(val || "stable").toLowerCase();
   if (lower === "critical" || lower === "high") return "Critical";
@@ -90,29 +127,20 @@ export function AppProvider({ children }) {
 
   // User Data State
   const [userData, setUserData] = useState(() =>
-    getLS("auth_user", {
-      name: "Rohan Kumar",
-      id: "#8821",
-      email: "rohan.kumar@email.com",
-      phone: "+91 9876543210",
-      dob: "1994-05-14",
-      age: 32,
-      bloodGroup: "O+",
-      weight: "72kg",
-      height: "178cm",
-      conditions: [],
-      medications: [],
-      allergies: [],
-      patientDbId: null,
-    })
+    getLS("auth_user", DEFAULT_USER_DATA)
   );
 
-  // Elderly Voice Mode (auto-enabled at age 60+, persisted in DB when patientDbId exists)
-  const [elderlyOverride, setElderlyOverride] = useState(() =>
-    getLS("elderly_override", null)
-  );
+  // Elderly Voice Mode (auto-enabled at age 60+, session override only)
+  const [elderlyOverride, setElderlyOverride] = useState(() => {
+    try {
+      localStorage.removeItem("elderly_override");
+    } catch {
+      // Ignore storage errors
+    }
+    return getSS("elderly_override", null);
+  });
   useEffect(() => {
-    setLS("elderly_override", elderlyOverride);
+    setSS("elderly_override", elderlyOverride);
   }, [elderlyOverride]);
 
   const ageBasedElderly = isPatientElderly(userData);
@@ -137,9 +165,39 @@ export function AppProvider({ children }) {
   const [localRecords, setLocalRecords] = useState(RECORDS);
   const [appointments, setAppointments] = useState(APPOINTMENTS);
   const [localPatients, setLocalPatients] = useState([
-    { name: "Rohan Kumar", id: "#8821", status: "Stable", lastVisit: "12 Apr 2026" },
-    { name: "Anita Sharma", id: "#8822", status: "Critical", lastVisit: "10 Apr 2026" },
-    { name: "Vikram Singh", id: "#8823", status: "Monitoring", lastVisit: "05 Apr 2026" },
+    {
+      name: "Rohan Kumar",
+      id: "#8821",
+      status: "Stable",
+      dob: "1994-05-14",
+      bloodGroup: "O+",
+      conditions: [],
+      medications: [],
+      allergies: [],
+      lastVisit: "12 Apr 2026",
+    },
+    {
+      name: "Anita Sharma",
+      id: "#8822",
+      status: "Critical",
+      dob: "1958-11-03",
+      bloodGroup: "A+",
+      conditions: ["coronary artery disease", "hypertension", "type 2 diabetes"],
+      medications: ["atorvastatin 20mg", "metoprolol 50mg", "aspirin 75mg"],
+      allergies: ["sulfa drugs"],
+      lastVisit: "10 Apr 2026",
+    },
+    {
+      name: "Vikram Singh",
+      id: "#8823",
+      status: "Monitoring",
+      dob: "1975-08-20",
+      bloodGroup: "B+",
+      conditions: ["hypertension"],
+      medications: [],
+      allergies: [],
+      lastVisit: "05 Apr 2026",
+    },
   ]);
 
   // SOS State
@@ -249,6 +307,11 @@ export function AppProvider({ children }) {
           status: normalizeRiskLabel(p.risk_level),
           assignedDoctor: p.assigned_doctor || null,
           conditions: p.conditions || [],
+          allergies: p.allergies || [],
+          medications: p.medications || [],
+          dob: p.dob || null,
+          sex: p.sex || null,
+          bloodGroup: p.blood_group || null,
           lastVisit: p.updated_at
             ? new Date(p.updated_at).toLocaleDateString("en-GB", {
                 day: "numeric",
@@ -271,7 +334,11 @@ export function AppProvider({ children }) {
       try {
         const result = await patientsApi.list(1, 10, userName);
         if (result?.items?.length) {
-          const match = result.items[0];
+          const normalizedTarget = userName.trim().toLowerCase();
+          const match =
+            result.items.find(
+              (p) => (p.full_name || p.name || "").trim().toLowerCase() === normalizedTarget
+            ) || result.items[0];
           const dobStr = match.dob ? String(match.dob).split("T")[0] : null;
           const computedAge = calculateAgeFromDob(dobStr);
           setUserData((prev) => ({
@@ -291,12 +358,6 @@ export function AppProvider({ children }) {
           if (match.caregiver_email) {
             setCaregiverEmailState(match.caregiver_email);
           }
-          if (
-            match.elderly_mode_override !== null &&
-            match.elderly_mode_override !== undefined
-          ) {
-            setElderlyOverride(Boolean(match.elderly_mode_override));
-          }
           await syncAppointments(match.id);
           return match.id;
         }
@@ -308,42 +369,20 @@ export function AppProvider({ children }) {
     [syncAppointments]
   );
 
-  // Rehydrate session on mount
+  // Probe backend health and rehydrate session on mount
   useEffect(() => {
-    const token = tokenStore.getAccess();
-    if (token && isAuthenticated) {
-      authApi
-        .me()
-        .then(async (user) => {
-          setBackendOnline(true);
-          setUserData((prev) => ({
-            ...prev,
-            name: user.full_name,
-            email: user.email,
-            backendId: user.id,
-          }));
-          await Promise.all([syncPatients(), syncDoctors()]);
-          if ((user.role || userRole) === "patient") {
-            await syncPatientRecord(user.full_name);
-          }
-        })
-        .catch(() => {
-          // Token expired or backend down
-        });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let active = true;
 
-  // Probe backend health and dependency availability on mount
-  useEffect(() => {
     healthApi
       .check()
       .then(() => {
+        if (!active) return null;
         setBackendOnline(true);
         syncDoctors();
         return healthApi.dependencies().catch(() => null);
       })
       .then((deps) => {
+        if (!active) return;
         if (deps?.dependencies) {
           const ollama = deps.dependencies.find((d) => d.name === "ollama");
           setOllamaAvailable(
@@ -352,10 +391,40 @@ export function AppProvider({ children }) {
         }
       })
       .catch(() => {
+        if (!active) return;
         setBackendOnline(false);
         setOllamaAvailable(false);
       });
-  }, [syncDoctors]);
+
+    const token = tokenStore.getAccess();
+    if (token && isAuthenticated) {
+      authApi
+        .me()
+        .then(async (user) => {
+          if (!active) return;
+          setBackendOnline(true);
+          setUserData((prev) => ({
+            ...prev,
+            name: user.full_name,
+            email: user.email,
+            backendId: user.id,
+          }));
+          const effectiveRole = user.role || userRole;
+          await Promise.all([
+            syncPatients(),
+            effectiveRole === "patient" ? syncPatientRecord(user.full_name) : Promise.resolve(),
+          ]);
+        })
+        .catch(() => {
+          // Token expired or backend down
+        });
+    }
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const cancelSOS = useCallback(() => {
     setSosActivated(false);
@@ -458,6 +527,17 @@ export function AppProvider({ children }) {
       };
 
       const appRole = role === "elderly_patient" ? "patient" : role;
+      const baseIdentity = {
+        ...DEFAULT_USER_DATA,
+        dob: null,
+        age: null,
+        conditions: [],
+        medications: [],
+        allergies: [],
+        patientDbId: null,
+        ...DEMO_DISPLAY[role],
+      };
+
       setElderlyOverride(null);
       const tokens = await loginDemoAccount(role);
 
@@ -465,23 +545,22 @@ export function AppProvider({ children }) {
         try {
           const user = await authApi.me();
           setBackendOnline(true);
-          setUserData((prev) => ({
-            ...prev,
-            ...DEMO_DISPLAY[role],
+          setUserData({
+            ...baseIdentity,
             name: user.full_name,
             email: user.email,
             backendId: user.id,
-          }));
+          });
           await Promise.all([syncPatients(), syncDoctors()]);
           if (appRole === "patient") {
             await syncPatientRecord(user.full_name);
           }
         } catch {
-          setUserData((prev) => ({ ...prev, ...DEMO_DISPLAY[role] }));
+          setUserData(baseIdentity);
         }
       } else {
         setBackendOnline(false);
-        setUserData((prev) => ({ ...prev, ...DEMO_DISPLAY[role] }));
+        setUserData(baseIdentity);
       }
 
       setUserRole(appRole);
@@ -502,12 +581,18 @@ export function AppProvider({ children }) {
         tokenStore.setTokens(tokens.access_token, tokens.refresh_token);
         const user = await authApi.me();
         setBackendOnline(true);
-        setUserData((prev) => ({
-          ...prev,
+        setUserData({
+          ...DEFAULT_USER_DATA,
+          dob: null,
+          age: null,
+          conditions: [],
+          medications: [],
+          allergies: [],
+          patientDbId: null,
           name: user.full_name,
           email: user.email,
           backendId: user.id,
-        }));
+        });
         const role = user.role || "patient";
         setUserRole(role);
         await Promise.all([syncPatients(), syncDoctors()]);
@@ -532,6 +617,7 @@ export function AppProvider({ children }) {
     }
     tokenStore.clear();
     setElderlyOverride(null);
+    setUserData(DEFAULT_USER_DATA);
     setIsAuthenticated(false);
     setUserRole("patient");
   }, [backendOnline]);

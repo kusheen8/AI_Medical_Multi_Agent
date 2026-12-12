@@ -10,6 +10,19 @@
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
+const GET_DEDUP_TTL_MS = 1500;
+const inFlightGets = new Map();
+const recentGetCache = new Map();
+
+function pruneRecentGetCache(now) {
+  if (recentGetCache.size <= 50) return;
+  for (const [key, entry] of recentGetCache.entries()) {
+    if (now - entry.ts >= GET_DEDUP_TTL_MS) {
+      recentGetCache.delete(key);
+    }
+  }
+}
+
 // ── Token Management ─────────────────────────────────────────────────────
 
 export const tokenStore = {
@@ -18,44 +31,91 @@ export const tokenStore = {
   setTokens: (access, refresh) => {
     localStorage.setItem("jwt_access", access);
     if (refresh) localStorage.setItem("jwt_refresh", refresh);
+    recentGetCache.clear();
+    inFlightGets.clear();
   },
   clear: () => {
     localStorage.removeItem("jwt_access");
     localStorage.removeItem("jwt_refresh");
+    recentGetCache.clear();
+    inFlightGets.clear();
   },
 };
 
 // ── Core Fetch Wrapper ───────────────────────────────────────────────────
 
 async function apiFetch(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const isGet = method === "GET" && !options.signal && options.dedup !== false;
+  const shouldUseTtl = isGet && !path.startsWith("/api/v1/analysis/");
   const token = tokenStore.getAccess();
-  const headers = {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
+  const cacheKey = `${token || "anon"}::${path}`;
+
+  if (isGet) {
+    if (shouldUseTtl) {
+      const cached = recentGetCache.get(cacheKey);
+      if (cached && Date.now() - cached.ts < GET_DEDUP_TTL_MS) {
+        return cached.data;
+      }
+      if (cached) {
+        recentGetCache.delete(cacheKey);
+      }
+    }
+    if (inFlightGets.has(cacheKey)) {
+      return inFlightGets.get(cacheKey);
+    }
+  } else {
+    // Invalidate GET cache after mutations so subsequent reads see fresh data
+    recentGetCache.clear();
+  }
+
+  const execute = async () => {
+    const currentToken = tokenStore.getAccess();
+    const headers = {
+      "Content-Type": "application/json",
+      ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
+      ...options.headers,
+    };
+
+    const res = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      method,
+      headers,
+    });
+
+    // On 401, clear stale tokens
+    if (res.status === 401) {
+      tokenStore.clear();
+    }
+
+    // 204 No Content — return null
+    if (res.status === 204) return null;
+
+    const data = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      const msg = data?.detail || `HTTP ${res.status}`;
+      throw Object.assign(new Error(msg), { status: res.status, data });
+    }
+
+    if (shouldUseTtl) {
+      const now = Date.now();
+      recentGetCache.set(cacheKey, { data, ts: now });
+      pruneRecentGetCache(now);
+    }
+
+    return data;
   };
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
+  if (!isGet) {
+    return execute();
+  }
+
+  const promise = execute().finally(() => {
+    inFlightGets.delete(cacheKey);
   });
-
-  // On 401, clear stale tokens
-  if (res.status === 401) {
-    tokenStore.clear();
-  }
-
-  // 204 No Content — return null
-  if (res.status === 204) return null;
-
-  const data = await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const msg = data?.detail || `HTTP ${res.status}`;
-    throw Object.assign(new Error(msg), { status: res.status, data });
-  }
-
-  return data;
+  inFlightGets.set(cacheKey, promise);
+  return promise;
 }
 
 // ── Auth API ─────────────────────────────────────────────────────────────
@@ -305,16 +365,25 @@ export async function loginDemoAccount(role) {
   const acct = DEMO_ACCOUNTS[role];
   if (!acct) return null;
 
+  tokenStore.clear();
+
   try {
-    // 1. Try to register (creates account if it doesn't exist)
+    // 1. Try login first to avoid 409 Conflict when demo account already exists
+    try {
+      const tokens = await authApi.login(acct.email, acct.password);
+      tokenStore.setTokens(tokens.access_token, tokens.refresh_token);
+      return tokens;
+    } catch (err) {
+      if (err.status !== 401 && err.status !== 404) throw err;
+    }
+
+    // 2. Account not registered yet — register once, then login
     try {
       await authApi.register(acct.email, acct.password, acct.full_name, acct.role);
     } catch (err) {
-      // 409 Conflict = user already exists, that's fine
       if (err.status !== 409) throw err;
     }
 
-    // 2. Login to get tokens
     const tokens = await authApi.login(acct.email, acct.password);
     tokenStore.setTokens(tokens.access_token, tokens.refresh_token);
     return tokens;

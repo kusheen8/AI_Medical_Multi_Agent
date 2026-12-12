@@ -1,8 +1,10 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
   ArrowRight,
+  Eye,
+  EyeOff,
   Lock,
   Mic,
   ShieldCheck,
@@ -28,6 +30,8 @@ export default function Login() {
   const [mode, setMode] = useState("demo"); // "demo" | "credentials"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const tabRefs = useRef({});
 
   const handleDemoLogin = async (role) => {
     setActiveRole(role);
@@ -190,6 +194,8 @@ export default function Login() {
 
           {/* Mode Tabs */}
           <div
+            role="tablist"
+            aria-label="Sign in method"
             style={{
               display: "inline-flex",
               background: "#E9EFEC",
@@ -201,29 +207,54 @@ export default function Login() {
             {[
               { id: "demo", label: "Quick Demo Access" },
               { id: "credentials", label: "Email & Password" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setMode(tab.id);
-                  setAuthError(null);
-                }}
-                style={{
-                  border: "none",
-                  borderRadius: 6,
-                  padding: "7px 14px",
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  background: mode === tab.id ? "#FFFFFF" : "transparent",
-                  color: mode === tab.id ? "var(--text-primary)" : "var(--text-secondary)",
-                  boxShadow: mode === tab.id ? "var(--shadow-sm)" : "none",
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ].map((tab, idx, tabs) => {
+              const selected = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`login-tab-${tab.id}`}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`login-panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => {
+                    setMode(tab.id);
+                    setAuthError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    let nextIdx = null;
+                    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+                    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+                    else if (e.key === "Home") nextIdx = 0;
+                    else if (e.key === "End") nextIdx = tabs.length - 1;
+                    if (nextIdx !== null) {
+                      e.preventDefault();
+                      const nextTab = tabs[nextIdx];
+                      setMode(nextTab.id);
+                      setAuthError(null);
+                      tabRefs.current[nextTab.id]?.focus();
+                    }
+                  }}
+                  style={{
+                    border: "none",
+                    borderRadius: 6,
+                    padding: "7px 14px",
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    background: selected ? "#FFFFFF" : "transparent",
+                    color: selected ? "var(--text-primary)" : "var(--text-secondary)",
+                    boxShadow: selected ? "var(--shadow-sm)" : "none",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {authError && (
@@ -244,7 +275,12 @@ export default function Login() {
           )}
 
           {mode === "demo" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div
+              id="login-panel-demo"
+              role="tabpanel"
+              aria-labelledby="login-tab-demo"
+              style={{ display: "flex", flexDirection: "column", gap: 12 }}
+            >
               {roles.map((r) => {
                 const isLoading = authLoading && activeRole === r.id;
                 const RoleIcon = r.Icon;
@@ -303,13 +339,21 @@ export default function Login() {
               })}
             </div>
           ) : (
-            <form onSubmit={handleCredentialSubmit} className="card" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>
+            <form
+              id="login-panel-credentials"
+              role="tabpanel"
+              aria-labelledby="login-tab-credentials"
+              onSubmit={handleCredentialSubmit}
+              className="card"
+              style={{ padding: 22, display: "flex", flexDirection: "column", gap: 14 }}
+            >
               <div>
                 <label className="field-label" htmlFor="login-email">Email Address</label>
                 <input
                   id="login-email"
                   type="email"
                   required
+                  autoComplete="email"
                   className="field-input"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -318,15 +362,43 @@ export default function Login() {
               </div>
               <div>
                 <label className="field-label" htmlFor="login-password">Password</label>
-                <input
-                  id="login-password"
-                  type="password"
-                  required
-                  className="field-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                />
+                <div style={{ position: "relative" }}>
+                  <input
+                    id="login-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    autoComplete="current-password"
+                    className="field-input"
+                    style={{ paddingRight: 44 }}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    className="btn-ghost"
+                    style={{
+                      position: "absolute",
+                      right: 4,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      width: 36,
+                      height: 36,
+                      borderRadius: 6,
+                      border: "none",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
               <button type="submit" disabled={authLoading} className="btn btn-primary" style={{ padding: "11px 16px", marginTop: 4 }}>
                 {authLoading ? "Signing in..." : "Sign In"}

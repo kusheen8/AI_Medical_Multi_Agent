@@ -47,9 +47,15 @@ export const VITALS = [
   { label: "Temperature", value: "98.6", unit: "°F", icon: "◉" },
 ];
 
+export function getUpcomingDateLabel(daysAhead = 1) {
+  const date = new Date();
+  date.setDate(date.getDate() + daysAhead);
+  return date.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+}
+
 export const APPOINTMENTS = [
-  { date: "Apr 14", time: "10:30 AM", doctor: "Dr. Ayesha Kapoor", spec: "Cardiology", type: "Video" },
-  { date: "Apr 19", time: "2:00 PM", doctor: "Dr. Sameer Joshi", spec: "General", type: "In-person" },
+  { date: getUpcomingDateLabel(2), time: "10:30 AM", doctor: "Dr. Ayesha Kapoor", spec: "Cardiology", type: "Video" },
+  { date: getUpcomingDateLabel(7), time: "2:00 PM", doctor: "Dr. Sameer Joshi", spec: "General", type: "In-person" },
 ];
 
 export const RECORDS = [
