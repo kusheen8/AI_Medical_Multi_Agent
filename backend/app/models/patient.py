@@ -66,6 +66,20 @@ class PatientCreate(BaseModel):
         description="Known allergies.",
         json_schema_extra={"example": ["penicillin"]},
     )
+    assigned_doctor: str | None = Field(
+        default=None,
+        description="Assigned primary clinician name.",
+    )
+    risk_level: str | None = Field(
+        default=None,
+        description="Current clinical risk tier (stable, monitoring, critical).",
+    )
+    phone: str | None = Field(default=None, max_length=40)
+    blood_group: str | None = Field(default=None, max_length=16)
+    weight: str | None = Field(default=None, max_length=32)
+    height: str | None = Field(default=None, max_length=32)
+    caregiver_email: str | None = Field(default=None, max_length=255)
+    elderly_mode_override: bool | None = Field(default=None)
 
     @field_validator("name")
     @classmethod
@@ -92,6 +106,14 @@ class PatientUpdate(BaseModel):
     conditions: list[str] | None = None
     medications: list[str] | None = None
     allergies: list[str] | None = None
+    assigned_doctor: str | None = None
+    risk_level: str | None = None
+    phone: str | None = None
+    blood_group: str | None = None
+    weight: str | None = None
+    height: str | None = None
+    caregiver_email: str | None = None
+    elderly_mode_override: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -154,6 +176,14 @@ class PatientResponse(BaseModel):
     conditions: list[str] = Field(json_schema_extra={"example": ["diabetes", "hypertension"]})
     medications: list[str] = Field(json_schema_extra={"example": ["metformin", "lisinopril"]})
     allergies: list[str] = Field(json_schema_extra={"example": ["penicillin"]})
+    assigned_doctor: str | None = Field(default=None)
+    risk_level: str | None = Field(default=None)
+    phone: str | None = Field(default=None)
+    blood_group: str | None = Field(default=None)
+    weight: str | None = Field(default=None)
+    height: str | None = Field(default=None)
+    caregiver_email: str | None = Field(default=None)
+    elderly_mode_override: bool | None = Field(default=None)
     created_at: datetime = Field(json_schema_extra={"example": "2026-03-01T10:00:00Z"})
     updated_at: datetime = Field(json_schema_extra={"example": "2026-03-01T10:00:00Z"})
 
@@ -168,6 +198,14 @@ class PatientResponse(BaseModel):
             conditions=doc.get("conditions", []),
             medications=doc.get("medications", []),
             allergies=doc.get("allergies", []),
+            assigned_doctor=doc.get("assigned_doctor"),
+            risk_level=doc.get("risk_level"),
+            phone=doc.get("phone"),
+            blood_group=doc.get("blood_group"),
+            weight=doc.get("weight"),
+            height=doc.get("height"),
+            caregiver_email=doc.get("caregiver_email"),
+            elderly_mode_override=doc.get("elderly_mode_override"),
             created_at=doc.get("created_at", datetime.now(timezone.utc)),
             updated_at=doc.get("updated_at", datetime.now(timezone.utc)),
         )

@@ -135,6 +135,38 @@ export const vitalsApi = {
     apiFetch(`/api/v1/patients/${patientId}/vitals?page=${page}&page_size=${pageSize}`),
 };
 
+// ── Doctors API ──────────────────────────────────────────────────────────
+
+export const doctorsApi = {
+  list: (page = 1, pageSize = 50, q = null) => {
+    const qs = new URLSearchParams({ page, page_size: pageSize });
+    if (q) qs.set("q", q);
+    return apiFetch(`/api/v1/doctors?${qs}`);
+  },
+  create: (data) =>
+    apiFetch("/api/v1/doctors", { method: "POST", body: JSON.stringify(data) }),
+  delete: (doctorId) =>
+    apiFetch(`/api/v1/doctors/${doctorId}`, { method: "DELETE" }),
+};
+
+// ── Appointments API ─────────────────────────────────────────────────────
+
+export const appointmentsApi = {
+  listAll: (page = 1, pageSize = 50) =>
+    apiFetch(`/api/v1/appointments?page=${page}&page_size=${pageSize}`),
+  listForPatient: (patientId, page = 1, pageSize = 50) =>
+    apiFetch(`/api/v1/patients/${patientId}/appointments?page=${page}&page_size=${pageSize}`),
+  create: (data) =>
+    apiFetch("/api/v1/appointments", { method: "POST", body: JSON.stringify(data) }),
+  update: (appointmentId, data) =>
+    apiFetch(`/api/v1/appointments/${appointmentId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  delete: (appointmentId) =>
+    apiFetch(`/api/v1/appointments/${appointmentId}`, { method: "DELETE" }),
+};
+
 // ── Analysis API ─────────────────────────────────────────────────────────
 
 export const analysisApi = {
@@ -176,7 +208,13 @@ export const analysisApi = {
    */
   pollUntilDone: async (
     taskId,
-    { onProgress, intervalMs = 1500, maxMs = 180000, ollamaTimeoutMs = 10000 } = {}
+    {
+      onProgress,
+      intervalMs = 1500,
+      maxMs = 180000,
+      ollamaTimeoutMs = 60000,
+      timeoutMessage,
+    } = {}
   ) => {
     const start = Date.now();
     // Cap at ollamaTimeoutMs so an unresponsive local model fails fast.
@@ -190,7 +228,7 @@ export const analysisApi = {
       await new Promise((r) => setTimeout(r, intervalMs));
     }
     throw new Error(
-      `Ollama unresponsive after ${effectiveMax / 1000}s — falling back to Groq.`
+      timeoutMessage || `Local analysis timed out after ${effectiveMax / 1000}s.`
     );
   },
 };
@@ -219,6 +257,7 @@ export const alertsApi = {
 
 export const healthApi = {
   check: () => apiFetch("/api/v1/health"),
+  dependencies: () => apiFetch("/api/v1/health/dependencies"),
   metricsSummary: () => apiFetch("/api/v1/metrics/summary"),
 };
 
@@ -236,6 +275,12 @@ const DEMO_ACCOUNTS = {
     email: "patient@demo.com",
     password: "DemoPass1",
     full_name: "Rohan Kumar",
+    role: "patient",
+  },
+  elderly_patient: {
+    email: "elderly@demo.com",
+    password: "DemoPass1",
+    full_name: "Anita Sharma",
     role: "patient",
   },
   doctor: {

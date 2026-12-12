@@ -140,11 +140,12 @@ class MedicalAnalyzer:
             OllamaUnavailableError: If Ollama is not reachable.
             OllamaTimeoutError: If inference exceeds timeout.
         """
+        raw_instructions = str(trace.get("instructions") or "")
         # Build prompt with full PHI context (local only)
         if vitals_history:
             # Format vitals history for the prompt
             vitals_str = ""
-            for v in vitals_history:
+            for v in vitals_history[:15]:
                 ts = v.get("created_at", "unknown")
                 vitals_str += (
                     f"- {ts}: HR:{v['heart_rate']} "
@@ -153,7 +154,7 @@ class MedicalAnalyzer:
                 )
 
             user_prompt = _ANALYZER_VITALS_USER_PROMPT.format(
-                instructions=trace.get("instructions", "Analyze the vitals trend."),
+                instructions=(raw_instructions or "Analyze the vitals trend.")[:600],
                 age=self._calculate_age(patient_doc.get("dob", "")),
                 sex=patient_doc.get("sex", "unknown"),
                 conditions=", ".join(patient_doc.get("conditions", [])) or "none",
@@ -163,7 +164,7 @@ class MedicalAnalyzer:
             )
         else:
             user_prompt = _ANALYZER_USER_PROMPT.format(
-                instructions=trace.get("instructions", "Analyze the symptoms."),
+                instructions=(raw_instructions or "Analyze the symptoms.")[:600],
                 age=self._calculate_age(patient_doc.get("dob", "")),
                 sex=patient_doc.get("sex", "unknown"),
                 conditions=", ".join(patient_doc.get("conditions", [])) or "none",
@@ -178,10 +179,12 @@ class MedicalAnalyzer:
             symptoms_length=len(symptoms or ""),
         )
 
-        # Invoke MedGemma
+        # Invoke local LLM with structured JSON output
         raw_response = await self._ollama.generate(
             prompt=user_prompt,
             system_prompt=_ANALYZER_SYSTEM_PROMPT,
+            response_format="json",
+            num_predict=640,
         )
 
         # Parse response

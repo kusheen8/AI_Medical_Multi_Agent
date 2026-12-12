@@ -1,10 +1,22 @@
 import React, { useContext, useState, useEffect } from "react";
+import { AlertCircle, CheckCircle2, Link2Off, Mic, WifiOff } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
 import { patientsApi } from "../../services/apiService";
+import { calculateAgeFromDob } from "../../utils/ageUtils";
 
 export default function Profile() {
-  const { userData, setUserData, backendOnline } = useContext(AppContext);
+  const {
+    userData,
+    setUserData,
+    userRole,
+    backendOnline,
+    notify,
+    elderlyMode,
+    setElderlyMode,
+    ageBasedElderly,
+    elderlyOverride,
+  } = useContext(AppContext);
 
   const [formData, setFormData] = useState({
     name: userData.name || "",
@@ -13,24 +25,22 @@ export default function Profile() {
     conditions: userData.conditions?.join(", ") || "",
     medications: userData.medications?.join(", ") || "",
     allergies: userData.allergies?.join(", ") || "",
-    // Display-only fields (local)
     phone: userData.phone || "",
     bloodGroup: userData.bloodGroup || "",
     weight: userData.weight || "",
     height: userData.height || "",
   });
 
-  const [status, setStatus] = useState(null); // null | "saving" | "saved" | "error"
+  const [status, setStatus] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Validate patientDbId on backend mount
   useEffect(() => {
     let active = true;
     if (backendOnline && userData.patientDbId) {
-      patientsApi.get(userData.patientDbId)
+      patientsApi
+        .get(userData.patientDbId)
         .then((patient) => {
           if (!active || !patient) return;
-          // Sync with database if needed
           setFormData((prev) => ({
             ...prev,
             name: patient.name || prev.name,
@@ -39,13 +49,15 @@ export default function Profile() {
             conditions: patient.conditions?.join(", ") || prev.conditions,
             medications: patient.medications?.join(", ") || prev.medications,
             allergies: patient.allergies?.join(", ") || prev.allergies,
+            phone: patient.phone ?? prev.phone,
+            bloodGroup: patient.blood_group ?? prev.bloodGroup,
+            weight: patient.weight ?? prev.weight,
+            height: patient.height ?? prev.height,
           }));
         })
         .catch((err) => {
           if (!active) return;
-          // If patient doesn't exist on server (404), reset stale ID
           if (err.status === 404 || err.message?.toLowerCase().includes("not found")) {
-            console.warn(`[Profile] Stale patientDbId '${userData.patientDbId}' not found on backend. Resetting.`);
             setUserData((prev) => ({ ...prev, patientDbId: null }));
           }
         });
@@ -65,23 +77,31 @@ export default function Profile() {
     setStatus("saving");
     setErrorMsg("");
 
-    // Always update local display fields immediately
+    const splitList = (val) =>
+      val
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    const computedAge = calculateAgeFromDob(formData.dob);
     setUserData((prev) => ({
       ...prev,
       name: formData.name,
       dob: formData.dob,
+      age: computedAge ?? prev.age,
       sex: formData.sex,
       phone: formData.phone,
       bloodGroup: formData.bloodGroup,
       weight: formData.weight,
       height: formData.height,
-      conditions: formData.conditions.split(",").map((s) => s.trim()).filter(Boolean),
-      medications: formData.medications.split(",").map((s) => s.trim()).filter(Boolean),
-      allergies: formData.allergies.split(",").map((s) => s.trim()).filter(Boolean),
+      conditions: splitList(formData.conditions),
+      medications: splitList(formData.medications),
+      allergies: splitList(formData.allergies),
     }));
 
     if (!backendOnline) {
       setStatus("saved");
+      notify("Profile saved in local demo session.", "info");
       setTimeout(() => setStatus(null), 3000);
       return;
     }
@@ -90,168 +110,332 @@ export default function Profile() {
       name: formData.name,
       dob: formData.dob || "1990-01-01",
       sex: formData.sex,
-      conditions: formData.conditions.split(",").map((s) => s.trim()).filter(Boolean),
-      medications: formData.medications.split(",").map((s) => s.trim()).filter(Boolean),
-      allergies: formData.allergies.split(",").map((s) => s.trim()).filter(Boolean),
+      conditions: splitList(formData.conditions),
+      medications: splitList(formData.medications),
+      allergies: splitList(formData.allergies),
+      phone: formData.phone || null,
+      blood_group: formData.bloodGroup || null,
+      weight: formData.weight || null,
+      height: formData.height || null,
+      caregiver_email: userData.caregiverEmail || null,
+      elderly_mode_override: elderlyOverride,
     };
 
     try {
       let patient;
       if (userData.patientDbId) {
         try {
-          // Update existing patient record
           patient = await patientsApi.update(userData.patientDbId, payload);
         } catch (updateErr) {
-          // If record does not exist in backend (404 / not found), fall back to creating anew
           if (updateErr.status === 404 || updateErr.message?.toLowerCase().includes("not found")) {
-            console.warn(`[Profile] Patient '${userData.patientDbId}' not found on update. Creating anew.`);
             patient = await patientsApi.create(payload);
           } else {
             throw updateErr;
           }
         }
       } else {
-        // Create a new patient record
         patient = await patientsApi.create(payload);
       }
 
-      // Store the returned patient ID so analysis/records features can use it
       setUserData((prev) => ({ ...prev, patientDbId: patient.id }));
       setStatus("saved");
+      notify("Patient clinical profile saved.", "success");
       setTimeout(() => setStatus(null), 3000);
     } catch (err) {
-      setErrorMsg(err.message || "Failed to save to backend.");
+      setErrorMsg(err.message || "Failed to save profile.");
       setStatus("error");
+      notify("Failed to save profile: " + (err.message || "Unknown error"), "error");
     }
   };
 
-  const patientLinked = !!userData.patientDbId;
+  const patientLinked = Boolean(userData.patientDbId);
+  const initials = (formData.name || "P")
+    .split(" ")
+    .filter(Boolean)
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <div style={{ maxWidth: 640, margin: "0 auto" }}>
-      {/* Header banner */}
-      <div style={{ background: "linear-gradient(135deg, #1a3d2e 0%, #2d6a4f 100%)", borderRadius: 20, padding: "26px 30px", color: "#fff", marginBottom: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <div style={{ width: 54, height: 54, background: "rgba(255,255,255,0.2)", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, fontWeight: 700 }}>
-            {(formData.name || "?").split(" ").map((n) => n[0]).join("").slice(0, 2)}
+    <div style={{ maxWidth: 680, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
+      {/* Header Summary */}
+      <div className="clinical-header-card">
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              background: COLORS.P,
+              color: "#FFFFFF",
+              borderRadius: "50%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 16,
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            {initials}
           </div>
           <div>
-            <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, fontWeight: 600 }}>{formData.name || "Patient"}</div>
-            <div style={{ fontSize: 12, opacity: 0.8, fontFamily: "'DM Sans',sans-serif", marginTop: 4, display: "flex", alignItems: "center", gap: 8 }}>
+            <h2 style={{ fontSize: 19, fontWeight: 700, color: "var(--text-primary)" }}>
+              {formData.name || "Patient Profile"}
+            </h2>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
               {backendOnline ? (
                 patientLinked ? (
                   <>
-                    <span>✅ Patient record linked · ID: <code>{userData.patientDbId}</code></span>
+                    <span className="badge" style={{ background: "var(--success-bg)", color: "var(--success)" }}>
+                      <CheckCircle2 size={12} />
+                      Clinical Record Linked
+                    </span>
+                    <code className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                      {userData.patientDbId}
+                    </code>
                     <button
                       type="button"
+                      className="btn btn-ghost"
                       onClick={() => setUserData((prev) => ({ ...prev, patientDbId: null }))}
-                      title="Unlink record to create a new one"
-                      style={{
-                        background: "rgba(255,255,255,0.2)",
-                        border: "1px solid rgba(255,255,255,0.3)",
-                        color: "#fff",
-                        borderRadius: 6,
-                        padding: "2px 8px",
-                        fontSize: 11,
-                        cursor: "pointer",
-                        fontFamily: "'DM Sans',sans-serif",
-                      }}
+                      style={{ padding: "3px 8px", fontSize: 11.5 }}
                     >
+                      <Link2Off size={12} />
                       Unlink
                     </button>
                   </>
                 ) : (
-                  <span>⚠️ No patient record yet — fill the form and save to create one</span>
+                  <span className="badge" style={{ background: "var(--warning-bg)", color: "var(--warning)" }}>
+                    <AlertCircle size={12} />
+                    Save form below to link clinical record
+                  </span>
                 )
               ) : (
-                <span>📴 Demo mode — data saved locally only</span>
+                <span className="badge" style={{ background: "var(--warning-bg)", color: "var(--warning)" }}>
+                  <WifiOff size={12} />
+                  Demo Mode (Local Only)
+                </span>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      <div style={{ background: "#fff", borderRadius: 20, border: "1px solid #E0EDE7", padding: "28px 30px" }}>
-        <h2 style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#1a2e25", marginBottom: 6 }}>
-          {patientLinked ? "Update Patient Record" : "Create Patient Record"}
-        </h2>
-        <p style={{ fontSize: 13, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif", marginBottom: 24 }}>
+      {/* Form Card */}
+      {userRole === "patient" && (
+        <div className="card" style={{ padding: 20, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 8,
+                background: COLORS.PL,
+                color: COLORS.P,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Mic size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--text-primary)" }}>
+                Elderly Voice Assistant Mode: {elderlyMode ? "Enabled" : "Off"}
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 2 }}>
+                {elderlyOverride !== null
+                  ? `Manual override active (${ageBasedElderly ? "age 60+ detected" : "under 60"}).`
+                  : ageBasedElderly
+                  ? "Auto-enabled because patient age is 60 or older."
+                  : "Auto-enables when patient age is 60 or older, or toggle manually."}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {elderlyOverride !== null && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setElderlyMode(null)}
+              >
+                Use Age Default
+              </button>
+            )}
+            <button
+              type="button"
+              className={`btn ${elderlyMode ? "btn-secondary" : "btn-primary"}`}
+              onClick={() => setElderlyMode(!elderlyMode)}
+            >
+              {elderlyMode ? "Switch to Standard View" : "Enable Voice Mode"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="card" style={{ padding: 24 }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>
+          {patientLinked ? "Update Clinical Profile" : "Create Clinical Profile"}
+        </h3>
+        <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 20 }}>
           {backendOnline
-            ? "Data is saved to MongoDB and used for AI analysis."
-            : "Backend is offline — changes are saved locally only."}
+            ? "Clinical fields are securely stored and used as context during care guidance."
+            : "Backend is currently offline; updates are saved to your local session."}
         </p>
 
         {status === "saved" && (
-          <div style={{ padding: "12px 16px", background: COLORS.PL, color: COLORS.P, borderRadius: 10, fontSize: 13, marginBottom: 20, fontFamily: "'DM Sans',sans-serif", fontWeight: 600 }}>
-            ✓ Patient record {patientLinked ? "updated" : "created"} successfully!
+          <div
+            role="status"
+            style={{
+              padding: "10px 14px",
+              background: "var(--success-bg)",
+              border: "1px solid var(--success-border)",
+              color: "var(--success)",
+              borderRadius: 8,
+              fontSize: 13,
+              marginBottom: 18,
+              fontWeight: 600,
+            }}
+          >
+            Profile changes saved successfully.
           </div>
         )}
         {status === "error" && (
-          <div style={{ padding: "12px 16px", background: "#FEE2E2", color: "#DC2626", borderRadius: 10, fontSize: 13, marginBottom: 20, fontFamily: "'DM Sans',sans-serif" }}>
-            ✗ Error: {errorMsg}
+          <div
+            role="alert"
+            style={{
+              padding: "10px 14px",
+              background: "var(--danger-bg)",
+              border: "1px solid var(--danger-border)",
+              color: "var(--danger)",
+              borderRadius: 8,
+              fontSize: 13,
+              marginBottom: 18,
+            }}
+          >
+            {errorMsg}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={{ fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-muted)", fontWeight: 700 }}>
+            Clinical Details
+          </div>
 
-          {/* Core Medical Fields (stored in MongoDB) */}
-          <div style={{ fontSize: 11, letterSpacing: "1px", textTransform: "uppercase", color: "#9ab8ac", fontFamily: "'DM Sans',sans-serif", fontWeight: 600 }}>Core Medical Information</div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>Full Name *</label>
-              <input name="name" value={formData.name} onChange={handleChange} required className="cinput" style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10 }} placeholder="e.g. Rohan Kumar" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+            <div>
+              <label className="field-label" htmlFor="prof-name">Full Name *</label>
+              <input
+                id="prof-name"
+                name="name"
+                value={formData.name}
+                onChange={handleChange}
+                required
+                className="field-input"
+                placeholder="e.g. Rohan Kumar"
+              />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>Date of Birth *</label>
-              <input name="dob" type="date" value={formData.dob} onChange={handleChange} required className="cinput" style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10 }} />
+            <div>
+              <label className="field-label" htmlFor="prof-dob">Date of Birth *</label>
+              <input
+                id="prof-dob"
+                name="dob"
+                type="date"
+                value={formData.dob}
+                onChange={handleChange}
+                required
+                className="field-input"
+              />
             </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>Biological Sex *</label>
-            <select name="sex" value={formData.sex} onChange={handleChange} className="cinput" style={{ padding: "11px 14px", borderRadius: 10, border: "1px solid #D5E8E0", fontFamily: "'DM Sans',sans-serif", fontSize: 14 }}>
+          <div>
+            <label className="field-label" htmlFor="prof-sex">Biological Sex *</label>
+            <select id="prof-sex" name="sex" value={formData.sex} onChange={handleChange} className="field-input">
               <option value="M">Male</option>
               <option value="F">Female</option>
               <option value="Other">Other</option>
             </select>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>Known Medical Conditions <span style={{ opacity: 0.6 }}>(comma-separated)</span></label>
-            <input name="conditions" value={formData.conditions} onChange={handleChange} className="cinput" style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10 }} placeholder="e.g. diabetes, hypertension" />
+          <div>
+            <label className="field-label" htmlFor="prof-cond">
+              Known Medical Conditions <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>(comma-separated)</span>
+            </label>
+            <input
+              id="prof-cond"
+              name="conditions"
+              value={formData.conditions}
+              onChange={handleChange}
+              className="field-input"
+              placeholder="e.g. Type 2 diabetes, hypertension"
+            />
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>Current Medications <span style={{ opacity: 0.6 }}>(comma-separated)</span></label>
-            <input name="medications" value={formData.medications} onChange={handleChange} className="cinput" style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10 }} placeholder="e.g. metformin 500mg, lisinopril 10mg" />
+          <div>
+            <label className="field-label" htmlFor="prof-meds">
+              Current Medications <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>(comma-separated)</span>
+            </label>
+            <input
+              id="prof-meds"
+              name="medications"
+              value={formData.medications}
+              onChange={handleChange}
+              className="field-input"
+              placeholder="e.g. Metformin 500mg, Lisinopril 10mg"
+            />
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>Known Allergies <span style={{ opacity: 0.6 }}>(comma-separated)</span></label>
-            <input name="allergies" value={formData.allergies} onChange={handleChange} className="cinput" style={{ width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10 }} placeholder="e.g. penicillin, shellfish" />
+          <div>
+            <label className="field-label" htmlFor="prof-allergy">
+              Known Allergies <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>(comma-separated)</span>
+            </label>
+            <input
+              id="prof-allergy"
+              name="allergies"
+              value={formData.allergies}
+              onChange={handleChange}
+              className="field-input"
+              placeholder="e.g. Penicillin, shellfish"
+            />
           </div>
 
-          {/* Local display fields */}
-          <div style={{ fontSize: 11, letterSpacing: "1px", textTransform: "uppercase", color: "#9ab8ac", fontFamily: "'DM Sans',sans-serif", fontWeight: 600, marginTop: 6 }}>Display Fields (local only)</div>
+          <div style={{ fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--text-muted)", fontWeight: 700, marginTop: 6 }}>
+            Contact &amp; Baseline Measurements
+          </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: 12 }}>
             {[
               { name: "phone", label: "Phone", placeholder: "+91 9876543210" },
               { name: "bloodGroup", label: "Blood Group", placeholder: "O+" },
               { name: "weight", label: "Weight", placeholder: "72kg" },
               { name: "height", label: "Height", placeholder: "178cm" },
             ].map((f) => (
-              <div key={f.name} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <label style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>{f.label}</label>
-                <input name={f.name} value={formData[f.name]} onChange={handleChange} className="cinput" style={{ width: "100%", boxSizing: "border-box", padding: "11px", borderRadius: 10 }} placeholder={f.placeholder} />
+              <div key={f.name}>
+                <label className="field-label" htmlFor={`prof-${f.name}`}>{f.label}</label>
+                <input
+                  id={`prof-${f.name}`}
+                  name={f.name}
+                  value={formData[f.name]}
+                  onChange={handleChange}
+                  className="field-input"
+                  placeholder={f.placeholder}
+                />
               </div>
             ))}
           </div>
 
-          <button type="submit" disabled={status === "saving"} className="hbtn" style={{ background: status === "saving" ? "#7aaa94" : COLORS.P, color: "#fff", border: "none", padding: "14px", borderRadius: 12, fontSize: 14, fontFamily: "'DM Sans',sans-serif", fontWeight: 600, marginTop: 6, cursor: status === "saving" ? "wait" : "pointer" }}>
-            {status === "saving" ? "Saving…" : patientLinked ? "Update Patient Record" : "Create Patient Record"}
-          </button>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+            <button type="submit" disabled={status === "saving"} className="btn btn-primary" style={{ padding: "10px 20px" }}>
+              {status === "saving"
+                ? "Saving..."
+                : patientLinked
+                ? "Update Profile"
+                : "Save Profile"}
+            </button>
+          </div>
         </form>
       </div>
     </div>

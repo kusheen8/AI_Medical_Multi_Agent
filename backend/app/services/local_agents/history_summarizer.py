@@ -150,12 +150,15 @@ class HistorySummarizer:
                 f"Need at least {self.MIN_RECORDS} for summarization."
             )
 
-        # Build prompt
-        records_summary = self._format_records_for_prompt(records)
+        # Build prompt (keep trace instructions and record window compact for fast local inference)
+        recent_records = records[-25:]
+        records_summary = self._format_records_for_prompt(recent_records)
         date_range_str = self._format_date_range(date_range, records)
+        raw_instructions = str(trace.get("instructions") or "Summarize the medical history.")
+        concise_instructions = raw_instructions[:600]
 
         user_prompt = _SUMMARIZER_USER_PROMPT.format(
-            instructions=trace.get("instructions", "Summarize the medical history."),
+            instructions=concise_instructions,
             age=self._calculate_age(patient_doc.get("dob", "")),
             sex=patient_doc.get("sex", "unknown"),
             conditions=", ".join(patient_doc.get("conditions", [])) or "none",
@@ -171,10 +174,12 @@ class HistorySummarizer:
             record_count=len(records),
         )
 
-        # Invoke MedGemma
+        # Invoke local LLM with structured JSON output
         raw_response = await self._ollama.generate(
             prompt=user_prompt,
             system_prompt=_SUMMARIZER_SYSTEM_PROMPT,
+            response_format="json",
+            num_predict=640,
         )
 
         # Parse response

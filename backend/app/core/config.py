@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "medgemma:4b"
     OLLAMA_TIMEOUT: int = 10
+    OLLAMA_NUM_CTX: int = 4096
+    OLLAMA_NUM_PREDICT: int = 768
+    OLLAMA_KEEP_ALIVE: str = "10m"
 
     # ── Cloud Coordinator ──
     GROQ_MODEL: str = "meta-llama/llama-4-scout-17b-16e-instruct"

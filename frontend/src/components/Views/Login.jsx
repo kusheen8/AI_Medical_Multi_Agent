@@ -1,192 +1,340 @@
 import React, { useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  Activity,
+  ArrowRight,
+  Lock,
+  Mic,
+  ShieldCheck,
+  Stethoscope,
+  User,
+  UserCog,
+} from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
 
 export default function Login() {
-  const { loginUser, T, authLoading, backendOnline } = useContext(AppContext);
+  const {
+    loginUser,
+    loginWithCredentials,
+    T,
+    authLoading,
+    authError,
+    setAuthError,
+    backendOnline,
+  } = useContext(AppContext);
   const navigate = useNavigate();
   const [activeRole, setActiveRole] = useState(null);
+  const [mode, setMode] = useState("demo"); // "demo" | "credentials"
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
-  const handleLogin = async (role) => {
+  const handleDemoLogin = async (role) => {
     setActiveRole(role);
     await loginUser(role);
     navigate("/");
   };
 
+  const handleCredentialSubmit = async (e) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    setActiveRole("credentials");
+    const ok = await loginWithCredentials(email, password);
+    if (ok) navigate("/");
+  };
+
   const roles = [
-    { id: "patient", icon: "👤", title: "Patient Access", desc: "View diagnostic reports, AI analysis & active prescriptions in real-time." },
-    { id: "doctor", icon: "🩺", title: "Medical Staff", desc: "Manage clinic flows, access patient directories, and issue prescriptions." },
-    { id: "admin", icon: "⚙️", title: "System Admin", desc: "Configure global parameters, securely register staff, and monitor flow." },
+    {
+      id: "patient",
+      Icon: User,
+      title: "Patient Portal",
+      desc: "Track vitals, review lab records, run symptom intake, and send caregiver alerts.",
+    },
+    {
+      id: "elderly_patient",
+      Icon: Mic,
+      title: "Elderly Patient Demo (Age 68)",
+      desc: "Anita Sharma · Auto-enables persistent Voice Assistant mode from patient DOB.",
+    },
+    {
+      id: "doctor",
+      Icon: Stethoscope,
+      title: "Clinician Portal",
+      desc: "Monitor patient risk status, review case files, and issue prescriptions.",
+    },
+    {
+      id: "admin",
+      Icon: UserCog,
+      title: "Operations & Admin",
+      desc: "Manage clinicians, inspect system telemetry, and review failed alert deliveries.",
+    },
   ];
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#f2f7f5", overflow: "hidden" }}>
-      
-      {/* Left Panel */}
-      <div style={{ 
-        flex: "1 1 45%", 
-        position: "relative", 
-        background: `linear-gradient(135deg, ${COLORS.P} 0%, #06402E 100%)`, 
-        color: "#fff", 
-        display: "flex", 
-        flexDirection: "column", 
-        justifyContent: "space-between",
-        padding: "60px",
-        overflow: "hidden"
-      }}>
-        <div style={{ position: "absolute", top: -100, right: -100, width: 400, height: 400, border: "2px solid rgba(255,255,255,0.05)", borderRadius: "50%", animation: "sosRing 10s infinite linear" }} />
-        <div style={{ position: "absolute", bottom: -50, left: -150, width: 600, height: 600, background: "radial-gradient(circle, rgba(255,255,255,0.03) 0%, transparent 60%)", borderRadius: "50%" }} />
-        <div style={{ position: "absolute", top: "20%", right: "15%", width: 120, height: 50, background: "rgba(255,255,255,0.05)", borderRadius: 40, transform: "rotate(-30deg)", backdropFilter: "blur(5px)" }} />
-        <div style={{ position: "absolute", bottom: "30%", left: "10%", width: 80, height: 80, background: "rgba(255,255,255,0.08)", borderRadius: "50%", backdropFilter: "blur(10px)" }} />
-
-        <div style={{ zIndex: 1, animation: "loginSlideLeft 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both" }}>
-          <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 50, height: 50, background: "#fff", borderRadius: 14, color: COLORS.P, fontSize: 24, fontFamily: "'Playfair Display',serif", marginBottom: 20 }}>
-            +
+    <div className="login-shell">
+      {/* Left Architectural Brand Pane */}
+      <div className="login-brand-pane">
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 40 }}>
+            <div
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 10,
+                background: COLORS.P,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Activity size={20} color="#FFFFFF" />
+            </div>
+            <div>
+              <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.02em" }}>
+                {T.appName} Clinical
+              </div>
+              <div style={{ fontSize: 12, color: "#9CC2B3" }}>
+                Hybrid Care Coordination
+              </div>
+            </div>
           </div>
-          <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 54, fontWeight: 700, lineHeight: 1.1, letterSpacing: "-1px", marginBottom: 20 }}>
-            The Future of <br/><span style={{ color: COLORS.PL }}>Clinical Intelligence.</span>
+
+          <h1
+            style={{
+              fontSize: 34,
+              fontWeight: 700,
+              lineHeight: 1.2,
+              letterSpacing: "-0.025em",
+              marginBottom: 16,
+              maxWidth: 420,
+            }}
+          >
+            Privacy-first patient monitoring and triage.
           </h1>
-          <p style={{ fontSize: 16, opacity: 0.8, fontFamily: "'DM Sans',sans-serif", maxWidth: 400, lineHeight: 1.6 }}>
-            Empowering patients, doctors, and institutions with instantaneous AI-driven medical analysis and frictionless operational workflows.
+          <p style={{ fontSize: 14.5, color: "#B8D3C8", lineHeight: 1.65, maxWidth: 420, marginBottom: 32 }}>
+            Designed for elderly and chronically ill care coordination—combining local medical inference for sensitive patient data with automated caregiver escalation.
           </p>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 400 }}>
+            {[
+              {
+                Icon: Lock,
+                title: "PHI Boundary Enforcement",
+                text: "Patient records and clinical analysis stay routed through local inference.",
+              },
+              {
+                Icon: ShieldCheck,
+                title: "Risk-Based Caregiver Alerts",
+                text: "Threshold triggers and manual SOS dispatch notifications with delivery tracking.",
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                style={{
+                  display: "flex",
+                  gap: 12,
+                  alignItems: "flex-start",
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  background: "rgba(255, 255, 255, 0.05)",
+                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                }}
+              >
+                <item.Icon size={17} color="#6EE7B7" style={{ flexShrink: 0, marginTop: 2 }} />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: "#FFFFFF" }}>{item.title}</div>
+                  <div style={{ fontSize: 12, color: "#A9C8BC", marginTop: 2, lineHeight: 1.45 }}>
+                    {item.text}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div style={{ zIndex: 1, fontFamily: "'DM Sans',sans-serif", fontSize: 13, opacity: 0.5, letterSpacing: "1px", textTransform: "uppercase" }}>
-          © 2026 {T.appName} Health Systems
+        <div style={{ fontSize: 12, color: "#8FB2A4", marginTop: 32 }}>
+          Educational &amp; research prototype — clinical decisions require a licensed physician.
         </div>
       </div>
 
-      {/* Right Panel */}
-      <div style={{ 
-        flex: "1 1 55%", 
-        display: "flex", 
-        flexDirection: "column", 
-        justifyContent: "center", 
-        padding: "40px 80px",
-        position: "relative"
-      }}>
-        <div style={{ maxWidth: 600, width: "100%", margin: "0 auto", animation: "loginSlideRight 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both" }}>
-          
-          <h2 style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, color: "#1a2e25", marginBottom: 10 }}>Secure Portal Gateway</h2>
-          
-          {/* Subtitle + backend status badge */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 32, flexWrap: "wrap" }}>
-            <p style={{ color: "#7aaa94", fontFamily: "'DM Sans',sans-serif", fontSize: 15, margin: 0 }}>Select your authorized role to authenticate into the system.</p>
-            <span style={{
-              flexShrink: 0,
-              display: "inline-flex", alignItems: "center", gap: 5,
-              fontSize: 11, fontFamily: "'DM Sans',sans-serif", fontWeight: 500,
-              background: backendOnline ? "#E6F5EE" : "#FFF3CD",
-              color: backendOnline ? "#1a7a4a" : "#856404",
-              border: `1px solid ${backendOnline ? "#b7dfc8" : "#ffdca0"}`,
-              padding: "4px 10px", borderRadius: 20,
-            }}>
-              <span style={{ width: 6, height: 6, borderRadius: "50%", background: backendOnline ? "#22c55e" : "#f59e0b", display: "inline-block" }} />
-              {backendOnline ? "Backend Connected" : "Demo Mode"}
+      {/* Right Sign-In Pane */}
+      <div className="login-form-pane">
+        <div style={{ maxWidth: 500, width: "100%", margin: "0 auto" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
+            <h2 style={{ fontSize: 24, fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.02em" }}>
+              Sign in to workspace
+            </h2>
+            <span
+              className="badge"
+              style={{
+                background: backendOnline ? "var(--success-bg)" : "var(--warning-bg)",
+                color: backendOnline ? "var(--success)" : "var(--warning)",
+                border: `1px solid ${backendOnline ? "var(--success-border)" : "var(--warning-border)"}`,
+              }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  background: backendOnline ? "#10B981" : "#D97706",
+                }}
+              />
+              {backendOnline ? "API Connected" : "Offline Demo Mode"}
             </span>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            {roles.map((r) => {
-              const isLoading = authLoading && activeRole === r.id;
-              return (
-                <div 
-                  key={r.id} 
-                  onClick={() => !authLoading && handleLogin(r.id)} 
-                  style={{ 
-                    background: "#fff", 
-                    border: `1px solid ${isLoading ? COLORS.P : "#E0EDE7"}`, 
-                    borderRadius: 20, 
-                    padding: "24px 30px",
-                    display: "flex", 
-                    alignItems: "center",
-                    gap: 20,
-                    cursor: authLoading ? "wait" : "pointer",
-                    boxShadow: isLoading ? `0 0 0 3px ${COLORS.P}22` : "0 10px 30px rgba(0, 0, 0, 0.02)",
-                    transition: "all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)",
-                    opacity: authLoading && activeRole !== r.id ? 0.5 : 1,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (authLoading) return;
-                    e.currentTarget.style.transform = "translateY(-4px)";
-                    e.currentTarget.style.boxShadow = "0 20px 40px rgba(11, 110, 79, 0.08)";
-                    e.currentTarget.style.borderColor = COLORS.P;
-                    e.currentTarget.querySelector('.role-btn').style.background = COLORS.P;
-                    e.currentTarget.querySelector('.role-btn').style.color = "#fff";
-                  }}
-                  onMouseLeave={(e) => {
-                    if (authLoading) return;
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "0 10px 30px rgba(0, 0, 0, 0.02)";
-                    e.currentTarget.style.borderColor = "#E0EDE7";
-                    e.currentTarget.querySelector('.role-btn').style.background = COLORS.PL;
-                    e.currentTarget.querySelector('.role-btn').style.color = COLORS.P;
-                  }}
-                >
-                  <div style={{ 
-                    width: 64, height: 64, 
-                    background: "linear-gradient(135deg, #f4fbf8 0%, #e6f6ef 100%)", 
-                    color: COLORS.P, 
-                    borderRadius: 16, 
-                    display: "flex", 
-                    alignItems: "center", 
-                    justifyContent: "center", 
-                    fontSize: 28,
-                    flexShrink: 0
-                  }}>
-                    {r.icon}
-                  </div>
-                  
-                  <div style={{ flex: 1 }}>
-                    <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#1a2e25", fontWeight: 600, marginBottom: 4 }}>{r.title}</h3>
-                    <p style={{ fontSize: 13, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif", lineHeight: 1.5 }}>{r.desc}</p>
-                  </div>
+          <p style={{ fontSize: 14, color: "var(--text-muted)", marginBottom: 22 }}>
+            Choose a quick demo role to explore, or sign in with account credentials.
+          </p>
 
-                  <div 
-                    className="role-btn"
-                    style={{ 
-                      padding: "10px 16px", 
-                      background: COLORS.PL, 
-                      color: COLORS.P, 
-                      borderRadius: 12, 
-                      fontFamily: "'DM Sans',sans-serif",
-                      fontWeight: 600,
-                      fontSize: 13,
-                      transition: "all 0.3s ease",
-                      minWidth: 80,
-                      textAlign: "center",
+          {/* Mode Tabs */}
+          <div
+            style={{
+              display: "inline-flex",
+              background: "#E9EFEC",
+              padding: 3,
+              borderRadius: 8,
+              marginBottom: 20,
+            }}
+          >
+            {[
+              { id: "demo", label: "Quick Demo Access" },
+              { id: "credentials", label: "Email & Password" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setMode(tab.id);
+                  setAuthError(null);
+                }}
+                style={{
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "7px 14px",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  background: mode === tab.id ? "#FFFFFF" : "transparent",
+                  color: mode === tab.id ? "var(--text-primary)" : "var(--text-secondary)",
+                  boxShadow: mode === tab.id ? "var(--shadow-sm)" : "none",
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {authError && (
+            <div
+              role="alert"
+              style={{
+                background: "var(--danger-bg)",
+                border: "1px solid var(--danger-border)",
+                color: "var(--danger)",
+                borderRadius: 8,
+                padding: "10px 12px",
+                fontSize: 13,
+                marginBottom: 16,
+              }}
+            >
+              {authError}
+            </div>
+          )}
+
+          {mode === "demo" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {roles.map((r) => {
+                const isLoading = authLoading && activeRole === r.id;
+                const RoleIcon = r.Icon;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className="login-role-card"
+                    disabled={authLoading}
+                    onClick={() => handleDemoLogin(r.id)}
+                    style={{
+                      opacity: authLoading && activeRole !== r.id ? 0.55 : 1,
+                      borderColor: isLoading ? COLORS.P : undefined,
                     }}
                   >
-                    {isLoading ? (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
-                        <span style={{ width: 12, height: 12, border: `2px solid ${COLORS.P}`, borderTopColor: "transparent", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />
-                        Wait…
-                      </span>
-                    ) : "Enter →"}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 10,
+                        background: COLORS.PL,
+                        color: COLORS.P,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <RoleIcon size={20} />
+                    </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 40, justifyContent: "center" }}>
-            <span style={{ fontSize: 18, color: COLORS.P }}>⚕</span>
-            <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 12, color: "#8da89b", textTransform: "uppercase", letterSpacing: "1px" }}>HIPAA & GDPR Compliant Infrastructure</span>
-          </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)", marginBottom: 2 }}>
+                        {r.title}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.45 }}>
+                        {r.desc}
+                      </div>
+                    </div>
+
+                    <span className="login-role-arrow">
+                      {isLoading ? (
+                        <>
+                          <span className="spinner spinner-sm" />
+                          Signing in
+                        </>
+                      ) : (
+                        <>
+                          Enter
+                          <ArrowRight size={14} />
+                        </>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <form onSubmit={handleCredentialSubmit} className="card" style={{ padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <label className="field-label" htmlFor="login-email">Email Address</label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  className="field-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="patient@demo.com"
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="login-password">Password</label>
+                <input
+                  id="login-password"
+                  type="password"
+                  required
+                  className="field-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                />
+              </div>
+              <button type="submit" disabled={authLoading} className="btn btn-primary" style={{ padding: "11px 16px", marginTop: 4 }}>
+                {authLoading ? "Signing in..." : "Sign In"}
+              </button>
+            </form>
+          )}
         </div>
       </div>
-      
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes loginSlideLeft { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: translateX(0); } }
-        @keyframes loginSlideRight { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: translateX(0); } }
-        @media (max-width: 900px) {
-          body > div > div { flex-direction: column !important; }
-          body > div > div > div:first-child { flex: none !important; padding: 40px !important; }
-          body > div > div > div:last-child { padding: 40px 20px !important; }
-        }
-      `}</style>
     </div>
   );
 }

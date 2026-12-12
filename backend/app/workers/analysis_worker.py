@@ -25,6 +25,7 @@ from app.db.repositories.medical_record_repository import MedicalRecordRepositor
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.trace_repository import TraceRepository
 from app.db.repositories.vitals_repository import VitalsRepository
+from app.models.alert import AlertStatus
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.local_agents.medical_analyzer import MedicalAnalyzer
 from app.services.metrics import MetricsCollector
@@ -86,6 +87,7 @@ class AnalysisWorker:
         self._vitals_repo = vitals_repo
         self._running = False
         self._current_task: asyncio.Task[None] | None = None
+        self._background_alert_tasks: set[asyncio.Task[None]] = set()
 
     async def start(self) -> None:
         """Start the worker polling loop.
@@ -127,14 +129,58 @@ class AnalysisWorker:
 
         await logger.ainfo("worker_stopped", worker_id=self._worker_id)
 
+    async def drain_alerts(self, timeout: float = 10.0) -> None:
+        """Wait briefly for in-flight background alert dispatch tasks to finish."""
+        pending = list(self._background_alert_tasks)
+        if not pending:
+            return
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*pending, return_exceptions=True),
+                timeout=timeout,
+            )
+        except asyncio.TimeoutError:
+            await logger.awarning(
+                "alert_drain_timeout",
+                worker_id=self._worker_id,
+                pending_count=len(self._background_alert_tasks),
+            )
+
     async def stop(self) -> None:
         """Gracefully stop the worker.
 
-        Sets the running flag to False. The current in-flight task
-        (if any) will complete before the worker shuts down.
+        Sets the running flag to False and drains in-flight background alert tasks.
         """
         self._running = False
+        await self.drain_alerts()
         await logger.ainfo("worker_stopping", worker_id=self._worker_id)
+
+    def _schedule_alert_evaluation(
+        self,
+        *,
+        task_id: str,
+        patient_id: str,
+        patient_doc: dict[str, Any],
+        risk_level: str,
+        symptoms: str,
+        analysis_result: dict[str, Any],
+    ) -> None:
+        """Schedule policy evaluation & caregiver dispatch without blocking task completion."""
+        if self._policy_engine is None or self._alert_repo is None:
+            return
+
+        alert_task = asyncio.create_task(
+            self._evaluate_and_alert(
+                task_id=task_id,
+                patient_id=patient_id,
+                patient_doc=patient_doc,
+                risk_level=risk_level,
+                symptoms=symptoms,
+                analysis_result=analysis_result,
+            )
+        )
+        self._background_alert_tasks.add(alert_task)
+        alert_task.add_done_callback(self._background_alert_tasks.discard)
 
     async def _process_task(self, task_doc: dict[str, Any]) -> None:
         """Process a single symptom analysis task.
@@ -228,20 +274,22 @@ class AnalysisWorker:
                     )
                 alert_context = symptoms
 
-            # Step 5.5: Evaluate risk policies and trigger alerts
-            await self._evaluate_and_alert(
+            # Step 5: Mark task done BEFORE dispatching caregiver notifications so external
+            # SMTP/SMS/Push latency never delays analysis completion or triggers UI timeouts
+            await self._queue.mark_done(
+                task_id=task_id,
+                result=result.to_dict(),
+                trace_id=trace_id,
+            )
+
+            # Step 6: Evaluate risk policies and dispatch consolidated alerts asynchronously
+            self._schedule_alert_evaluation(
+                task_id=task_id,
                 patient_id=patient_id,
                 patient_doc=patient_doc,
                 risk_level=result.risk_level,
                 symptoms=alert_context,
                 analysis_result=result.to_dict(),
-            )
-
-            # Step 6: Mark task done
-            await self._queue.mark_done(
-                task_id=task_id,
-                result=result.to_dict(),
-                trace_id=trace_id,
             )
 
             await logger.ainfo(
@@ -274,32 +322,29 @@ class AnalysisWorker:
         risk_level: str,
         symptoms: str,
         analysis_result: dict[str, Any],
+        task_id: str | None = None,
     ) -> None:
-        """Evaluate risk policies and create/dispatch alerts if needed.
+        """Evaluate risk policies, consolidate overlapping triggers, and dispatch alerts.
 
-        This is the bridge between the analysis pipeline and the alert system.
-        Only runs if policy_engine and alert_repo are configured.
-
-        Args:
-            patient_id: The patient ID.
-            patient_doc: The patient document (for age extraction).
-            risk_level: The assessed risk level.
-            symptoms: Original symptom text.
-            analysis_result: Full analysis result dict.
+        Runs asynchronously after the analysis task is marked complete so caregiver
+        notification I/O never blocks client-facing response times.
         """
         if self._policy_engine is None or self._alert_repo is None:
             return
 
         try:
-            triggers = await self._policy_engine.evaluate(
+            raw_triggers = await self._policy_engine.evaluate(
                 patient_id=patient_id,
                 risk_level=risk_level,
                 symptoms=symptoms,
                 analysis_result=analysis_result,
             )
 
-            if not triggers:
+            if not raw_triggers:
                 return
+
+            # Consolidate overlapping rules for one clinical event into a single alert/email
+            triggers = PolicyEngine.consolidate_triggers(raw_triggers)
 
             for trigger in triggers:
                 if trigger.dry_run:
@@ -313,6 +358,18 @@ class AnalysisWorker:
                     )
                     continue
 
+                idempotency_key = f"task:{task_id}" if task_id else None
+                if idempotency_key:
+                    existing = await self._alert_repo.find_by_idempotency_key(idempotency_key)
+                    if isinstance(existing, dict):
+                        await logger.ainfo(
+                            "alert_deduplicated_by_task",
+                            worker_id=self._worker_id,
+                            task_id=task_id,
+                            alert_id=str(existing.get("_id", "")),
+                        )
+                        continue
+
                 # Create alert
                 from datetime import datetime, timezone
 
@@ -324,7 +381,7 @@ class AnalysisWorker:
                     "channels": trigger.channels,
                     "status": "pending",
                     "delivery_receipts": [],
-                    "idempotency_key": None,
+                    "idempotency_key": idempotency_key,
                     "acknowledged_at": None,
                     "acknowledged_by": None,
                     "created_at": now,
@@ -346,13 +403,12 @@ class AnalysisWorker:
                     severity=trigger.severity,
                 )
 
-                # Dispatch notifications
+                # Dispatch notifications concurrently across channels
                 if self._notifier:
                     try:
                         # Build de-identified patient context
                         age = patient_doc.get("age", "unknown")
                         if age == "unknown" and patient_doc.get("dob"):
-                            # Calculate approximate age from DOB
                             from datetime import date
 
                             try:
@@ -374,27 +430,36 @@ class AnalysisWorker:
                             patient_context=patient_context,
                         )
 
-                        # Store delivery receipts
-                        for receipt in receipts:
-                            await self._alert_repo.add_delivery_receipt(
+                        receipt_dicts = [
+                            {
+                                "channel": receipt.channel,
+                                "status": receipt.status.value,
+                                "attempted_at": (
+                                    receipt.attempted_at.isoformat()
+                                    if receipt.attempted_at
+                                    else now.isoformat()
+                                ),
+                                "error": receipt.error,
+                                "provider_response_code": getattr(
+                                    receipt, "provider_response_code", None
+                                ),
+                                "provider_message_id": getattr(
+                                    receipt, "provider_message_id", None
+                                ),
+                                "retry_count": 0,
+                            }
+                            for receipt in receipts
+                        ]
+
+                        if receipt_dicts:
+                            any_sent = any(r.status == AlertStatus.SENT for r in receipts)
+                            overall_status = (
+                                AlertStatus.SENT.value if any_sent else AlertStatus.FAILED.value
+                            )
+                            await self._alert_repo.add_delivery_receipts(
                                 alert_id,
-                                {
-                                    "channel": receipt.channel,
-                                    "status": receipt.status.value,
-                                    "attempted_at": (
-                                        receipt.attempted_at.isoformat()
-                                        if receipt.attempted_at
-                                        else now.isoformat()
-                                    ),
-                                    "error": receipt.error,
-                                    "provider_response_code": getattr(
-                                        receipt, "provider_response_code", None
-                                    ),
-                                    "provider_message_id": getattr(
-                                        receipt, "provider_message_id", None
-                                    ),
-                                    "retry_count": 0,
-                                },
+                                receipt_dicts,
+                                status=overall_status,
                             )
                     except Exception:
                         await logger.aerror(

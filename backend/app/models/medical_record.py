@@ -55,6 +55,29 @@ class MedicalRecordCreate(BaseModel):
         default=None,
         description="Risk classification (populated by analyzer).",
     )
+    physician_name: str | None = Field(
+        default=None,
+        description="Clinician associated with this record.",
+    )
+    record_type: str | None = Field(
+        default=None,
+        description="Category such as lab_report, prescription, consultation, uploaded_document.",
+    )
+    title: str | None = Field(
+        default=None,
+        description="Display title for the medical record.",
+    )
+    notes: str | None = Field(
+        default=None,
+        description="Additional clinical or prescription notes.",
+    )
+    attachment_name: str | None = Field(default=None, max_length=255)
+    attachment_mime: str | None = Field(default=None, max_length=120)
+    attachment_data: str | None = Field(
+        default=None,
+        max_length=3_000_000,
+        description="Optional base64 data URL for uploaded documents (<= 2MB).",
+    )
 
     @field_validator("symptoms")
     @classmethod
@@ -124,6 +147,13 @@ class MedicalRecordResponse(BaseModel):
         default=None,
         json_schema_extra={"example": "high"},
     )
+    physician_name: str | None = Field(default=None)
+    record_type: str | None = Field(default=None)
+    title: str | None = Field(default=None)
+    notes: str | None = Field(default=None)
+    attachment_name: str | None = Field(default=None)
+    attachment_mime: str | None = Field(default=None)
+    attachment_data: str | None = Field(default=None)
     created_at: datetime = Field(json_schema_extra={"example": "2026-03-01T11:00:00Z"})
     updated_at: datetime = Field(json_schema_extra={"example": "2026-03-01T11:30:00Z"})
 
@@ -137,6 +167,13 @@ class MedicalRecordResponse(BaseModel):
             entities=doc.get("entities"),
             analysis_result=doc.get("analysis_result"),
             risk_level=doc.get("risk_level"),
+            physician_name=doc.get("physician_name"),
+            record_type=doc.get("record_type"),
+            title=doc.get("title"),
+            notes=doc.get("notes"),
+            attachment_name=doc.get("attachment_name"),
+            attachment_mime=doc.get("attachment_mime"),
+            attachment_data=doc.get("attachment_data"),
             created_at=doc.get("created_at", datetime.now(timezone.utc)),
             updated_at=doc.get("updated_at", datetime.now(timezone.utc)),
         )

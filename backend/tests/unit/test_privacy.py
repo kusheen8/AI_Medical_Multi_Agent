@@ -260,3 +260,32 @@ class TestPrivacyFilter:
         findings = self.filter.scan_text("Email: test@example.com")
         assert len(findings) > 0
         assert findings[0]["type"] == "email"
+
+    def test_coordinator_prompts_pass_cloud_validation(self) -> None:
+        from app.services.coordinator.prompts import (
+            format_history_summarization_prompt,
+            format_symptom_analysis_prompt,
+            format_vitals_analysis_prompt,
+        )
+
+        patient_doc = {
+            "name": "Jane Smith",
+            "dob": "1990-06-20",
+            "sex": "F",
+            "conditions": ["asthma"],
+            "medications": ["albuterol"],
+            "allergies": [],
+        }
+        context = self.filter.prepare_coordinator_context(
+            patient_doc=patient_doc,
+            symptoms="cough and wheezing",
+            history_count=3,
+        )
+
+        for formatter in (
+            format_symptom_analysis_prompt,
+            format_history_summarization_prompt,
+            format_vitals_analysis_prompt,
+        ):
+            _, user_prompt = formatter(context)
+            validate_cloud_payload(user_prompt)

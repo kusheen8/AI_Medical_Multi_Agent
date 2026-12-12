@@ -92,6 +92,12 @@ AI_Medical_Multi_Agent/
    ```
    - App URL: `http://localhost:5173/` (Vite proxies `/api` to `http://localhost:8000`; optionally configure `frontend/.env` with `VITE_API_BASE_URL` and `VITE_GROQ_API_KEY` for fallback chat).
 
+4. **Expose Localhost via ngrok (Optional)**:
+   ```bash
+   ngrok http 5173
+   ```
+   - Exposes the Vite frontend (and its `/api` proxy to `localhost:8000`) over a public HTTPS URL for remote/mobile testing.
+
 ### Option B: Docker Compose
 
 ```bash

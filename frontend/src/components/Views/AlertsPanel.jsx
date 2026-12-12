@@ -1,223 +1,289 @@
 import React, { useContext, useState, useEffect, useCallback } from "react";
+import {
+  AlertTriangle,
+  Bell,
+  BellOff,
+  Check,
+  Info,
+  RefreshCw,
+  Send,
+  Siren,
+  WifiOff,
+} from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
 import { alertsApi } from "../../services/apiService";
 
 const SEVERITY_STYLES = {
-  critical: { bg: "#FEE2E2", color: "#DC2626", border: "#fca5a5", icon: "🚨" },
-  high:     { bg: "#FFF3CD", color: "#856404", border: "#fde68a", icon: "⚠️" },
-  medium:   { bg: "#EFF6FF", color: "#1e40af", border: "#bfdbfe", icon: "🔔" },
-  low:      { bg: COLORS.PL, color: COLORS.P, border: "#b7dfc8", icon: "ℹ️" },
+  critical: { bg: "var(--danger-bg)", color: "var(--danger)", border: "var(--danger-border)", Icon: Siren },
+  high: { bg: "var(--warning-bg)", color: "var(--warning)", border: "var(--warning-border)", Icon: AlertTriangle },
+  medium: { bg: "var(--info-bg)", color: "var(--info)", border: "var(--info-border)", Icon: Bell },
+  low: { bg: COLORS.PL, color: COLORS.P, border: "var(--brand-border)", Icon: Info },
 };
 
 const STATUS_LABELS = {
-  pending:      { label: "Pending",     bg: "#F3F4F6", color: "#4B5563" },
-  sent:         { label: "Sent",        bg: "#D1FAE5", color: "#065F46" },
-  failed:       { label: "Failed",      bg: "#FEE2E2", color: "#DC2626" },
-  acknowledged: { label: "Acknowledged", bg: "#E0E7FF", color: "#3730A3" },
+  pending: { label: "Pending", bg: "#F1F5F3", color: "var(--text-secondary)" },
+  sent: { label: "Sent", bg: "var(--success-bg)", color: "var(--success)" },
+  failed: { label: "Failed", bg: "var(--danger-bg)", color: "var(--danger)" },
+  acknowledged: { label: "Acknowledged", bg: "var(--info-bg)", color: "var(--info)" },
 };
 
+function formatTrigger(trigger) {
+  if (!trigger) return "—";
+  if (typeof trigger === "string") return trigger;
+  if (typeof trigger === "object") {
+    return Object.entries(trigger)
+      .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+      .join(" · ");
+  }
+  return String(trigger);
+}
+
 export default function AlertsPanel() {
-  const { userData, backendOnline, userRole } = useContext(AppContext);
+  const { userData, backendOnline, userRole, notify } = useContext(AppContext);
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [acknowledging, setAcknowledging] = useState(null);
-  const [filter, setFilter] = useState("all"); // "all" | "pending" | "failed"
+  const [filter, setFilter] = useState("all");
 
   const patientId = userData?.patientDbId || userData?.backendId;
 
   const loadAlerts = useCallback(async () => {
-    if (!backendOnline) { setLoading(false); return; }
-
+    if (!backendOnline) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       let data;
       if (userRole === "admin") {
-        // Admins see failed alerts system-wide
         data = await alertsApi.listFailed();
-        setAlerts(Array.isArray(data) ? data : []);
       } else if (patientId) {
         data = await alertsApi.listForPatient(patientId);
-        setAlerts(Array.isArray(data) ? data : []);
       } else {
-        setAlerts([]);
+        data = [];
       }
+      setAlerts(Array.isArray(data) ? data : data?.items || []);
     } catch (err) {
-      setError("Could not load alerts. " + err.message);
+      setError("Could not load alerts: " + err.message);
     } finally {
       setLoading(false);
     }
   }, [backendOnline, patientId, userRole]);
 
-  useEffect(() => { loadAlerts(); }, [loadAlerts]);
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
 
   const handleAcknowledge = async (alertId) => {
     setAcknowledging(alertId);
     try {
-      await alertsApi.acknowledge(alertId, userData.name || "Unknown");
-      setAlerts(prev => prev.map(a => a.id === alertId ? { ...a, status: "acknowledged" } : a));
+      await alertsApi.acknowledge(alertId, userData.name || "Care User");
+      setAlerts((prev) =>
+        prev.map((a) =>
+          a.id === alertId
+            ? { ...a, status: "acknowledged", acknowledged_by: userData.name || "Care User" }
+            : a
+        )
+      );
+      notify("Alert marked as acknowledged.", "success");
     } catch (err) {
-      alert("Failed to acknowledge: " + err.message);
+      notify("Failed to acknowledge alert: " + err.message, "error");
     } finally {
       setAcknowledging(null);
     }
   };
 
-  const filtered = filter === "all" ? alerts : alerts.filter(a => a.status === filter);
+  const filtered = filter === "all" ? alerts : alerts.filter((a) => a.status === filter);
 
   return (
-    <div>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <div>
-          <h2 style={{ fontFamily: "'Playfair Display',serif", fontSize: 24, color: "#1a2e25", marginBottom: 4 }}>
-            Alert Center
-            {backendOnline && <span style={{ fontSize: 11, fontFamily: "'DM Sans',sans-serif", fontWeight: 400, color: "#22c55e", marginLeft: 10 }}>● Live</span>}
-          </h2>
-          <p style={{ fontSize: 13, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>
-            {userRole === "admin" ? "System-wide failed alerts" : "Your medical alerts and caregiver notifications"}
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, color: "var(--text-primary)" }}>
+              Alert Center
+            </h2>
+            {backendOnline && (
+              <span className="badge" style={{ background: "var(--success-bg)", color: "var(--success)" }}>
+                Live
+              </span>
+            )}
+          </div>
+          <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
+            {userRole === "admin"
+              ? "System-wide failed caregiver deliveries requiring review"
+              : "Clinical risk notifications and SOS dispatch history"}
           </p>
         </div>
-        <button onClick={loadAlerts} className="hbtn" style={{ background: COLORS.P, color: "#fff", border: "none", padding: "8px 16px", borderRadius: 10, fontSize: 13, cursor: "pointer", fontWeight: 600 }}>
-          ↻ Refresh
+
+        <button type="button" onClick={loadAlerts} className="btn btn-secondary">
+          <RefreshCw size={14} />
+          Refresh
         </button>
       </div>
 
-      {/* Filter tabs */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-        {["all", "pending", "failed", "acknowledged"].map(f => (
-          <button key={f} onClick={() => setFilter(f)} className="hbtn" style={{
-            padding: "6px 14px", borderRadius: 20, border: `1.5px solid ${filter === f ? COLORS.P : "#E0EDE7"}`,
-            background: filter === f ? COLORS.PL : "#fff", color: filter === f ? COLORS.P : "#7aaa94",
-            fontFamily: "'DM Sans',sans-serif", fontSize: 12, fontWeight: filter === f ? 600 : 400, cursor: "pointer",
-            textTransform: "capitalize",
-          }}>
-            {f === "all" ? `All (${alerts.length})` : `${f.charAt(0).toUpperCase() + f.slice(1)} (${alerts.filter(a => a.status === f).length})`}
-          </button>
-        ))}
+      {/* Filter Tabs */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {["all", "pending", "failed", "acknowledged"].map((f) => {
+          const active = filter === f;
+          const count = f === "all" ? alerts.length : alerts.filter((a) => a.status === f).length;
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`chip-btn${active ? " selected" : ""}`}
+              style={{ textTransform: "capitalize" }}
+            >
+              {f} <span className="tabular-nums">({count})</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Body */}
+      {/* Content */}
       {!backendOnline ? (
-        <div style={{ background: "#FFF3CD", border: "1px solid #fde68a", borderRadius: 16, padding: 32, textAlign: "center" }}>
-          <div style={{ fontSize: 32, marginBottom: 12 }}>⚠️</div>
-          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#856404", marginBottom: 8 }}>Backend Offline</div>
-          <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: "#856404" }}>
-            Alerts require a live backend connection. Running in demo mode — log in to connect.
+        <div
+          className="card"
+          style={{
+            background: "var(--warning-bg)",
+            borderColor: "var(--warning-border)",
+            padding: 32,
+            textAlign: "center",
+          }}
+        >
+          <WifiOff size={28} color="var(--warning)" style={{ marginBottom: 10 }} />
+          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--warning)", marginBottom: 6 }}>
+            Backend Disconnected
           </div>
+          <p style={{ fontSize: 13, color: "var(--warning)" }}>
+            Alert history and delivery tracking require an active backend API connection.
+          </p>
         </div>
       ) : loading ? (
-        <div style={{ padding: 48, textAlign: "center", color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>
-          <span style={{ display: "inline-block", width: 24, height: 24, border: `3px solid ${COLORS.P}`, borderTopColor: "transparent", borderRadius: "50%", animation: "spin 0.7s linear infinite", marginBottom: 12, verticalAlign: "middle" }} />
-          <div style={{ marginTop: 12 }}>Loading alerts…</div>
+        <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
+          <div className="spinner" style={{ margin: "0 auto 12px" }} />
+          <div>Loading alerts...</div>
         </div>
       ) : error ? (
-        <div style={{ background: "#FEE2E2", borderRadius: 16, padding: 24, textAlign: "center", color: "#DC2626", fontFamily: "'DM Sans',sans-serif" }}>
+        <div
+          role="alert"
+          style={{
+            background: "var(--danger-bg)",
+            border: "1px solid var(--danger-border)",
+            borderRadius: 10,
+            padding: 18,
+            color: "var(--danger)",
+            fontSize: 13.5,
+          }}
+        >
           {error}
         </div>
       ) : filtered.length === 0 ? (
-        <div style={{ background: "#fff", borderRadius: 20, padding: 48, textAlign: "center", border: "1px solid #E0EDE7" }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>🔕</div>
-          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#1a2e25", marginBottom: 8 }}>No alerts found</div>
-          <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 13, color: "#7aaa94" }}>
-            {filter === "all" ? "You're all clear — no alerts have been triggered." : `No ${filter} alerts at this time.`}
+        <div className="card" style={{ padding: 40, textAlign: "center" }}>
+          <BellOff size={28} color="var(--text-muted)" style={{ marginBottom: 10 }} />
+          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)", marginBottom: 4 }}>
+            No alerts to display
           </div>
+          <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
+            {filter === "all"
+              ? "No risk alerts or SOS dispatches have been recorded."
+              : `No ${filter} alerts at this time.`}
+          </p>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {filtered.map(alert => {
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {filtered.map((alert) => {
             const sev = SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.low;
+            const SevIcon = sev.Icon;
             const stat = STATUS_LABELS[alert.status] || STATUS_LABELS.pending;
             const isAcknowledging = acknowledging === alert.id;
             const isAcknowledged = alert.status === "acknowledged";
 
             return (
-              <div key={alert.id} style={{
-                background: "#fff",
-                borderRadius: 18,
-                border: `1px solid ${sev.border}`,
-                padding: "20px 24px",
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 16,
-                boxShadow: "0 2px 12px rgba(0,0,0,0.04)",
-              }}>
-                {/* Severity icon */}
-                <div style={{
-                  width: 48, height: 48,
-                  background: sev.bg,
-                  borderRadius: 14,
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 22, flexShrink: 0,
-                }}>
-                  {sev.icon}
+              <div
+                key={alert.id}
+                className="card"
+                style={{
+                  borderLeft: `4px solid ${sev.color}`,
+                  padding: "16px 18px",
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 14,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    background: sev.bg,
+                    borderRadius: 8,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: sev.color,
+                    flexShrink: 0,
+                  }}
+                >
+                  <SevIcon size={19} />
                 </div>
 
-                <div style={{ flex: 1 }}>
-                  {/* Top row */}
+                <div style={{ flex: 1, minWidth: 220 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                    <span style={{
-                      fontSize: 11, fontFamily: "'DM Sans',sans-serif", fontWeight: 700,
-                      background: sev.bg, color: sev.color,
-                      padding: "3px 10px", borderRadius: 20,
-                      textTransform: "uppercase", letterSpacing: ".5px",
-                    }}>
+                    <span
+                      className="badge"
+                      style={{ background: sev.bg, color: sev.color, textTransform: "uppercase" }}
+                    >
                       {alert.severity}
                     </span>
-                    <span style={{
-                      fontSize: 11, fontFamily: "'DM Sans',sans-serif", fontWeight: 600,
-                      background: stat.bg, color: stat.color,
-                      padding: "3px 10px", borderRadius: 20,
-                    }}>
+                    <span className="badge" style={{ background: stat.bg, color: stat.color }}>
                       {stat.label}
                     </span>
-                    <span style={{ marginLeft: "auto", fontSize: 11, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>
+                    <span className="tabular-nums" style={{ marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" }}>
                       {alert.created_at ? new Date(alert.created_at).toLocaleString() : "—"}
                     </span>
                   </div>
 
-                  {/* Trigger */}
-                  <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: "#1a2e25", marginBottom: 6 }}>
-                    <strong>Trigger:</strong> {typeof alert.trigger === "object" ? JSON.stringify(alert.trigger) : alert.trigger || "—"}
+                  <div style={{ fontSize: 13.5, color: "var(--text-primary)", marginBottom: 6, lineHeight: 1.45 }}>
+                    <strong>Trigger:</strong> {formatTrigger(alert.trigger)}
                   </div>
 
-                  {/* Channels */}
                   {alert.channels?.length > 0 && (
-                    <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
-                      {alert.channels.map(ch => (
-                        <span key={ch} style={{ fontSize: 11, fontFamily: "'DM Sans',sans-serif", background: "#F3F4F6", color: "#374151", padding: "2px 8px", borderRadius: 12 }}>
-                          📤 {ch}
+                    <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
+                      {alert.channels.map((ch) => (
+                        <span
+                          key={ch}
+                          className="badge"
+                          style={{ background: "var(--bg-subtle)", color: "var(--text-secondary)", border: "1px solid var(--border-default)" }}
+                        >
+                          <Send size={10} />
+                          {ch}
                         </span>
                       ))}
                     </div>
                   )}
 
-                  {/* Acknowledged by */}
                   {alert.acknowledged_by && (
-                    <div style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>
-                      ✓ Acknowledged by {alert.acknowledged_by}
+                    <div style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}>
+                      <Check size={13} color="var(--success)" />
+                      Acknowledged by {alert.acknowledged_by}
                     </div>
                   )}
                 </div>
 
-                {/* Acknowledge button */}
                 {!isAcknowledged && (
                   <button
+                    type="button"
                     onClick={() => handleAcknowledge(alert.id)}
                     disabled={isAcknowledging}
-                    className="hbtn"
-                    style={{
-                      flexShrink: 0,
-                      background: COLORS.P, color: "#fff",
-                      border: "none", padding: "8px 16px",
-                      borderRadius: 10, fontSize: 12,
-                      cursor: isAcknowledging ? "wait" : "pointer",
-                      fontWeight: 600, fontFamily: "'DM Sans',sans-serif",
-                      opacity: isAcknowledging ? 0.7 : 1,
-                    }}>
-                    {isAcknowledging ? "…" : "Acknowledge"}
+                    className="btn btn-primary"
+                    style={{ padding: "7px 14px", fontSize: 12.5 }}
+                  >
+                    {isAcknowledging ? "Saving..." : "Acknowledge"}
                   </button>
                 )}
               </div>
@@ -225,7 +291,6 @@ export default function AlertsPanel() {
           })}
         </div>
       )}
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

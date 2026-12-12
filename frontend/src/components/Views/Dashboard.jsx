@@ -1,43 +1,106 @@
 import React, { useContext, useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  Activity,
+  ArrowRight,
+  Calendar,
+  HeartPulse,
+  MessageSquare,
+  Plus,
+  Siren,
+  Thermometer,
+  TrendingUp,
+  Wind,
+} from "lucide-react";
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { AppContext } from "../../context/AppContextDef";
-import { AGENT_KEYS, AGENT_COLORS, AGENT_ICONS, SYMPTOMS, COLORS } from "../../constants/theme";
-import { APPOINTMENTS } from "../../data/mockData";
+import { AGENT_KEYS, AGENT_COLORS, SYMPTOMS, COLORS } from "../../constants/theme";
 import { vitalsApi } from "../../services/apiService";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import AgentIcon from "../Common/AgentIcon";
+import Modal from "../Common/Modal";
+
+function getVitalStatus(type, value, secondaryValue) {
+  if (value === null || value === undefined || value === "--") {
+    return { label: "No reading", bg: "#F1F5F3", color: "var(--text-muted)" };
+  }
+  const n = Number(value);
+  if (Number.isNaN(n)) return { label: "Recorded", bg: COLORS.PL, color: COLORS.P };
+
+  if (type === "hr") {
+    if (n < 50 || n > 110) return { label: "Out of range", bg: "var(--danger-bg)", color: "var(--danger)" };
+    if (n < 60 || n > 100) return { label: "Borderline", bg: "var(--warning-bg)", color: "var(--warning)" };
+    return { label: "Normal", bg: "var(--success-bg)", color: "var(--success)" };
+  }
+  if (type === "bp") {
+    const dia = Number(secondaryValue);
+    if (n >= 140 || dia >= 90 || n < 90) return { label: "Elevated", bg: "var(--danger-bg)", color: "var(--danger)" };
+    if (n >= 120 || dia >= 80) return { label: "Borderline", bg: "var(--warning-bg)", color: "var(--warning)" };
+    return { label: "Normal", bg: "var(--success-bg)", color: "var(--success)" };
+  }
+  if (type === "spo2") {
+    if (n < 92) return { label: "Low", bg: "var(--danger-bg)", color: "var(--danger)" };
+    if (n < 95) return { label: "Monitor", bg: "var(--warning-bg)", color: "var(--warning)" };
+    return { label: "Normal", bg: "var(--success-bg)", color: "var(--success)" };
+  }
+  if (type === "temp") {
+    if (n >= 100.4 || n < 96) return { label: "Fever / Low", bg: "var(--danger-bg)", color: "var(--danger)" };
+    if (n > 99.1) return { label: "Slightly High", bg: "var(--warning-bg)", color: "var(--warning)" };
+    return { label: "Normal", bg: "var(--success-bg)", color: "var(--success)" };
+  }
+  return { label: "Normal", bg: "var(--success-bg)", color: "var(--success)" };
+}
 
 export default function Dashboard() {
-  const { T, setShowSOS, setActiveAgent, agentStatus, selSymptoms, setSelSymptoms, userData, backendOnline } = useContext(AppContext);
+  const {
+    T,
+    setShowSOS,
+    setActiveAgent,
+    agentStatus,
+    selSymptoms,
+    setSelSymptoms,
+    userData,
+    backendOnline,
+    appointments,
+    notify,
+  } = useContext(AppContext);
   const navigate = useNavigate();
 
   const [liveVitals, setLiveVitals] = useState(null);
   const [vitalsHistory, setVitalsHistory] = useState([]);
   const [showVitalsModal, setShowVitalsModal] = useState(false);
   const [vitalsForm, setVitalsForm] = useState({
-    heart_rate: 72, blood_pressure_sys: 120, blood_pressure_dia: 80, spo2: 98, temperature: 98.6
+    heart_rate: 72,
+    blood_pressure_sys: 120,
+    blood_pressure_dia: 80,
+    spo2: 98,
+    temperature: 98.6,
   });
   const [savingVitals, setSavingVitals] = useState(false);
 
-  const handleSymptomAnalyze = () => {
-    setActiveAgent("symptom");
-    navigate("/chat");
-  };
+  const patientId = userData?.patientDbId || userData?.backendId;
 
   const fetchVitals = useCallback(async () => {
-    const patientId = userData?.patientDbId || userData?.backendId;
-    if (backendOnline && patientId) {
-      try {
-        const res = await vitalsApi.listByPatient(patientId, 1, 7);
-        const items = res.items || [];
-        setVitalsHistory(items.reverse()); // Oldest to newest for chart
-        if (items.length > 0) {
-          setLiveVitals(items[items.length - 1]); // Last item is the newest after reverse
-        }
-      } catch (err) {
-        console.error("Failed to fetch vitals", err);
+    if (!backendOnline || !patientId) return;
+    try {
+      const res = await vitalsApi.listByPatient(patientId, 1, 7);
+      const items = [...(res.items || [])].reverse();
+      setVitalsHistory(items);
+      if (items.length > 0) {
+        setLiveVitals(items[items.length - 1]);
       }
+    } catch (err) {
+      console.error("Failed to fetch vitals", err);
     }
-  }, [backendOnline, userData?.patientDbId, userData?.backendId]);
+  }, [backendOnline, patientId]);
 
   useEffect(() => {
     fetchVitals();
@@ -45,192 +108,607 @@ export default function Dashboard() {
 
   const submitVitals = async (e) => {
     e.preventDefault();
-    const patientId = userData?.patientDbId || userData?.backendId;
-    if (!backendOnline || !patientId) return alert("Must be connected to backend and have a patient ID.");
+    const entry = {
+      heart_rate: Number(vitalsForm.heart_rate),
+      blood_pressure_sys: Number(vitalsForm.blood_pressure_sys),
+      blood_pressure_dia: Number(vitalsForm.blood_pressure_dia),
+      spo2: Number(vitalsForm.spo2),
+      temperature: Number(vitalsForm.temperature),
+      created_at: new Date().toISOString(),
+    };
+
+    if (!backendOnline || !patientId) {
+      setLiveVitals(entry);
+      setVitalsHistory((prev) => [...prev.slice(-6), entry]);
+      setShowVitalsModal(false);
+      notify("Vitals recorded in local demo session.", "info");
+      return;
+    }
+
     setSavingVitals(true);
     try {
       await vitalsApi.create({
         patient_id: patientId,
-        heart_rate: Number(vitalsForm.heart_rate),
-        blood_pressure_sys: Number(vitalsForm.blood_pressure_sys),
-        blood_pressure_dia: Number(vitalsForm.blood_pressure_dia),
-        spo2: Number(vitalsForm.spo2),
-        temperature: Number(vitalsForm.temperature),
+        heart_rate: entry.heart_rate,
+        blood_pressure_sys: entry.blood_pressure_sys,
+        blood_pressure_dia: entry.blood_pressure_dia,
+        spo2: entry.spo2,
+        temperature: entry.temperature,
       });
       setShowVitalsModal(false);
+      notify("Vitals saved and synced to your record.", "success");
       fetchVitals();
     } catch (err) {
-      alert("Failed to save vitals: " + err.message);
+      notify("Failed to save vitals: " + err.message, "error");
     } finally {
       setSavingVitals(false);
     }
   };
 
-  const chartData = vitalsHistory.map(v => ({
-    time: new Date(v.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  const chartData = vitalsHistory.map((v) => ({
+    time: new Date(v.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     hr: v.heart_rate,
     sys: v.blood_pressure_sys,
-    dia: v.blood_pressure_dia
+    dia: v.blood_pressure_dia,
   }));
 
-  return (
-    <div>
-      {/* Vitals Modal */}
-      {showVitalsModal && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div style={{ background: "#fff", borderRadius: 20, padding: 30, width: "100%", maxWidth: 400 }}>
-            <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#1a2e25", marginBottom: 16 }}>Log Vitals</h3>
-            <form onSubmit={submitVitals} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", gap: 10 }}>
-                <div style={{ flex: 1 }}><label style={{ fontSize: 12, color: "#7aaa94" }}>Heart Rate (bpm)</label>
-                  <input type="number" required value={vitalsForm.heart_rate} onChange={e => setVitalsForm({ ...vitalsForm, heart_rate: e.target.value })} className="cinput" style={{ width: "100%", padding: 10, borderRadius: 10 }} />
-                </div>
-                <div style={{ flex: 1 }}><label style={{ fontSize: 12, color: "#7aaa94" }}>SpO₂ (%)</label>
-                  <input type="number" required value={vitalsForm.spo2} onChange={e => setVitalsForm({ ...vitalsForm, spo2: e.target.value })} className="cinput" style={{ width: "100%", padding: 10, borderRadius: 10 }} />
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 10 }}>
-                <div style={{ flex: 1 }}><label style={{ fontSize: 12, color: "#7aaa94" }}>BP Systolic</label>
-                  <input type="number" required value={vitalsForm.blood_pressure_sys} onChange={e => setVitalsForm({ ...vitalsForm, blood_pressure_sys: e.target.value })} className="cinput" style={{ width: "100%", padding: 10, borderRadius: 10 }} />
-                </div>
-                <div style={{ flex: 1 }}><label style={{ fontSize: 12, color: "#7aaa94" }}>BP Diastolic</label>
-                  <input type="number" required value={vitalsForm.blood_pressure_dia} onChange={e => setVitalsForm({ ...vitalsForm, blood_pressure_dia: e.target.value })} className="cinput" style={{ width: "100%", padding: 10, borderRadius: 10 }} />
-                </div>
-              </div>
-              <div><label style={{ fontSize: 12, color: "#7aaa94" }}>Temperature (°F)</label>
-                <input type="number" step="0.1" required value={vitalsForm.temperature} onChange={e => setVitalsForm({ ...vitalsForm, temperature: e.target.value })} className="cinput" style={{ width: "100%", padding: 10, borderRadius: 10 }} />
-              </div>
-              <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
-                <button type="button" onClick={() => setShowVitalsModal(false)} className="hbtn" style={{ flex: 1, background: "#f0f5f3", color: "#374151", padding: 12, borderRadius: 10, border: "none" }}>Cancel</button>
-                <button type="submit" disabled={savingVitals} className="hbtn" style={{ flex: 1, background: COLORS.P, color: "#fff", padding: 12, borderRadius: 10, border: "none" }}>{savingVitals ? "Saving..." : "Save Vitals"}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+  const lastReadingTime = liveVitals?.created_at
+    ? new Date(liveVitals.created_at).toLocaleString([], {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
 
-      <div className="premium-banner" style={{ marginBottom: 24, color: "#fff" }}>
-        <p style={{ fontSize: 13, opacity: .8, fontFamily: "'DM Sans',sans-serif", marginBottom: 4 }}>{T.greeting}</p>
-        <h2 style={{ fontFamily: "'Playfair Display',serif", fontSize: 26, fontWeight: 600, marginBottom: 8 }}>{userData.name}</h2>
-        <p style={{ fontSize: 13, opacity: .75, fontFamily: "'DM Sans',sans-serif", maxWidth: 360, marginBottom: 18 }}>{T.greetSub}</p>
+  const vitalCards = [
+    {
+      key: "hr",
+      label: "Heart Rate",
+      value: liveVitals?.heart_rate ?? "--",
+      unit: "bpm",
+      range: "Ref: 60–100 bpm",
+      Icon: HeartPulse,
+      status: getVitalStatus("hr", liveVitals?.heart_rate),
+    },
+    {
+      key: "bp",
+      label: "Blood Pressure",
+      value: liveVitals
+        ? `${liveVitals.blood_pressure_sys}/${liveVitals.blood_pressure_dia}`
+        : "--/--",
+      unit: "mmHg",
+      range: "Ref: < 120/80 mmHg",
+      Icon: Activity,
+      status: getVitalStatus(
+        "bp",
+        liveVitals?.blood_pressure_sys,
+        liveVitals?.blood_pressure_dia
+      ),
+    },
+    {
+      key: "spo2",
+      label: "Oxygen Saturation",
+      value: liveVitals?.spo2 ?? "--",
+      unit: "% SpO₂",
+      range: "Ref: 95–100%",
+      Icon: Wind,
+      status: getVitalStatus("spo2", liveVitals?.spo2),
+    },
+    {
+      key: "temp",
+      label: "Body Temperature",
+      value: liveVitals?.temperature ?? "--",
+      unit: "°F",
+      range: "Ref: 97.0–99.0 °F",
+      Icon: Thermometer,
+      status: getVitalStatus("temp", liveVitals?.temperature),
+    },
+  ];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+      {/* Log Vitals Modal */}
+      <Modal
+        open={showVitalsModal}
+        onClose={() => setShowVitalsModal(false)}
+        title="Log Vitals"
+        subtitle="Record your latest readings for clinical tracking."
+        maxWidth={420}
+      >
+        <form onSubmit={submitVitals} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label className="field-label" htmlFor="v-hr">Heart Rate (bpm)</label>
+              <input
+                id="v-hr"
+                type="number"
+                min="25"
+                max="240"
+                required
+                value={vitalsForm.heart_rate}
+                onChange={(e) => setVitalsForm({ ...vitalsForm, heart_rate: e.target.value })}
+                className="field-input tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="v-spo2">SpO₂ (%)</label>
+              <input
+                id="v-spo2"
+                type="number"
+                min="50"
+                max="100"
+                required
+                value={vitalsForm.spo2}
+                onChange={(e) => setVitalsForm({ ...vitalsForm, spo2: e.target.value })}
+                className="field-input tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <label className="field-label" htmlFor="v-sys">BP Systolic (mmHg)</label>
+              <input
+                id="v-sys"
+                type="number"
+                min="60"
+                max="260"
+                required
+                value={vitalsForm.blood_pressure_sys}
+                onChange={(e) =>
+                  setVitalsForm({ ...vitalsForm, blood_pressure_sys: e.target.value })
+                }
+                className="field-input tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="v-dia">BP Diastolic (mmHg)</label>
+              <input
+                id="v-dia"
+                type="number"
+                min="40"
+                max="160"
+                required
+                value={vitalsForm.blood_pressure_dia}
+                onChange={(e) =>
+                  setVitalsForm({ ...vitalsForm, blood_pressure_dia: e.target.value })
+                }
+                className="field-input tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="v-temp">Body Temperature (°F)</label>
+            <input
+              id="v-temp"
+              type="number"
+              step="0.1"
+              min="90"
+              max="110"
+              required
+              value={vitalsForm.temperature}
+              onChange={(e) => setVitalsForm({ ...vitalsForm, temperature: e.target.value })}
+              className="field-input tabular-nums"
+            />
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
+            <button
+              type="button"
+              onClick={() => setShowVitalsModal(false)}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={savingVitals} className="btn btn-primary">
+              {savingVitals ? "Saving..." : "Save Readings"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Clinical Summary Header */}
+      <div className="clinical-header-card">
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.P, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>
+            {T.greeting}
+          </div>
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.02em" }}>
+            {userData.name}
+          </h2>
+          <p style={{ fontSize: 13.5, color: "var(--text-muted)", marginTop: 4 }}>
+            {T.greetSub}
+            {lastReadingTime && (
+              <span className="tabular-nums" style={{ marginLeft: 8 }}>
+                · Last vitals: {lastReadingTime}
+              </span>
+            )}
+          </p>
+        </div>
+
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="hbtn" onClick={() => navigate("/chat")}
-            style={{ background: "rgba(255,255,255,.18)", color: "#fff", border: "1px solid rgba(255,255,255,.35)", padding: "9px 18px", borderRadius: 10, fontSize: 13, fontFamily: "'DM Sans',sans-serif", cursor: "pointer" }}>
+          <button type="button" className="btn btn-primary" onClick={() => navigate("/chat")}>
+            <MessageSquare size={15} />
             {T.chatWithAI}
           </button>
-          <button className="hbtn" onClick={() => setShowSOS(true)}
-            style={{ background: "#E24B4A", color: "#fff", border: "none", padding: "9px 18px", borderRadius: 10, fontSize: 13, fontFamily: "'DM Sans',sans-serif", cursor: "pointer", fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-            🆘 {T.sosTitle}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowVitalsModal(true)}
+          >
+            <Plus size={15} />
+            Log Vitals
+          </button>
+          <button type="button" className="btn btn-danger-soft" onClick={() => setShowSOS(true)}>
+            <Siren size={15} />
+            SOS Alert
           </button>
         </div>
       </div>
 
-      {/* Live agent strip */}
-      <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 8, marginBottom: 24 }}>
-        {AGENT_KEYS.map(key => {
-          const ag = T.agents[key], st = agentStatus[key];
-          return (
-            <div key={key} className="agcard"
-              onClick={() => { setActiveAgent(key); navigate("/chat"); }}
-              style={{ background: "#fff", border: `1px solid ${AGENT_COLORS[key]}30`, borderRadius: 16, padding: "14px 16px", flexShrink: 0, minWidth: 128, textAlign: "center" }}>
-              <div style={{ fontSize: 24, color: AGENT_COLORS[key], marginBottom: 6 }}>{AGENT_ICONS[key]}</div>
-              <div style={{ fontSize: 12, fontWeight: 500, color: "#1a2e25", fontFamily: "'DM Sans',sans-serif", marginBottom: 4 }}>{ag.name}</div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: st === "processing" ? "#EF9F27" : AGENT_COLORS[key], display: "inline-block", animation: st === "processing" ? "blink .6s infinite" : "none" }} />
-                <span style={{ fontSize: 10, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>{st === "processing" ? "Processing…" : T.online}</span>
+      {/* Vitals Section */}
+      <section aria-labelledby="vitals-heading">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h3 id="vitals-heading" style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
+            {T.vitalsTitle}
+          </h3>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => setShowVitalsModal(true)}
+            style={{ padding: "6px 12px", fontSize: 12.5 }}
+          >
+            <Plus size={14} />
+            Log Reading
+          </button>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14 }}>
+          {vitalCards.map((v) => {
+            const VIcon = v.Icon;
+            return (
+              <div key={v.key} className="card" style={{ padding: 16 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 8,
+                        background: COLORS.PL,
+                        color: COLORS.P,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <VIcon size={16} />
+                    </div>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}>
+                      {v.label}
+                    </span>
+                  </div>
+                  <span className="badge" style={{ background: v.status.bg, color: v.status.color }}>
+                    {v.status.label}
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                  <span
+                    className="tabular-nums"
+                    style={{ fontSize: 26, fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.02em" }}
+                  >
+                    {v.value}
+                  </span>
+                  <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 500 }}>
+                    {v.unit}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 6 }}>
+                  {v.range}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </section>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-        <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#1a2e25" }}>{T.vitalsTitle}</h3>
-        <button className="hbtn" onClick={() => setShowVitalsModal(true)} style={{ background: COLORS.P, color: "#fff", border: "none", padding: "6px 14px", borderRadius: 10, fontSize: 12, fontWeight: 600 }}>+ Log Vitals</button>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(148px,1fr))", gap: 14, marginBottom: 24 }}>
-        {[
-          { label: "Heart Rate", value: liveVitals?.heart_rate || "--", unit: "bpm", icon: "♥" },
-          { label: "Blood Pressure", value: liveVitals ? `${liveVitals.blood_pressure_sys}/${liveVitals.blood_pressure_dia}` : "--/--", unit: "mmHg", icon: "◎" },
-          { label: "SpO₂", value: liveVitals?.spo2 || "--", unit: "%", icon: "◈" },
-          { label: "Temperature", value: liveVitals?.temperature || "--", unit: "°F", icon: "◉" },
-        ].map(v => (
-          <div key={v.label} className="vcard" style={{ background: "#fff", borderRadius: 16, padding: "18px", border: "1px solid #E0EDE7" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
-              <span style={{ fontSize: 20, color: COLORS.P }}>{v.icon}</span>
-              <span style={{ fontSize: 10, background: COLORS.PL, color: COLORS.P, padding: "3px 8px", borderRadius: 20, fontFamily: "'DM Sans',sans-serif" }}>Live</span>
-            </div>
-            <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, fontWeight: 600, color: "#1a2e25" }}>{v.value}</div>
-            <div style={{ fontSize: 11, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif", marginTop: 2 }}>{v.unit}</div>
-            <div style={{ fontSize: 12, color: "#3d5a4e", fontFamily: "'DM Sans',sans-serif", marginTop: 5 }}>{v.label}</div>
+      {/* Vitals Trend Chart */}
+      <section className="card" style={{ padding: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+          <div>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
+              Vitals Trend
+            </h3>
+            <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 2 }}>
+              Recent heart rate and blood pressure readings over time
+            </p>
           </div>
-        ))}
-      </div>
+          {vitalsHistory.length > 1 && (
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => {
+                setActiveAgent("cardio");
+                navigate("/chat");
+              }}
+              style={{ padding: "7px 12px", fontSize: 12.5 }}
+            >
+              <TrendingUp size={14} />
+              Review with Cardiology Guide
+            </button>
+          )}
+        </div>
 
-      {vitalsHistory.length > 1 && (
-        <div style={{ background: "#fff", borderRadius: 20, padding: "22px", border: "1px solid #E0EDE7", marginBottom: 24 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#1a2e25" }}>Vitals Trend</h3>
-            <button className="hbtn" onClick={() => { setActiveAgent("cardio"); navigate("/chat"); }} style={{ background: COLORS.PL, color: COLORS.P, border: "none", padding: "6px 14px", borderRadius: 10, fontSize: 12, fontWeight: 600 }}>Analyze Trend</button>
-          </div>
-          <div style={{ height: 200, width: "100%" }}>
+        {vitalsHistory.length > 1 ? (
+          <div style={{ height: 220, width: "100%" }}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E0EDE7" />
-                <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#7aaa94" }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#7aaa94" }} />
-                <Tooltip contentStyle={{ borderRadius: 10, border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }} />
-                <Line type="monotone" dataKey="hr" name="Heart Rate" stroke={COLORS.P} strokeWidth={3} dot={{ r: 4, fill: COLORS.P, strokeWidth: 0 }} />
-                <Line type="monotone" dataKey="sys" name="BP Sys" stroke="#E24B4A" strokeWidth={3} dot={{ r: 4, fill: "#E24B4A", strokeWidth: 0 }} />
+              <LineChart data={chartData} margin={{ top: 6, right: 12, left: -16, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E4ECE8" />
+                <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#526B60" }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#526B60" }} />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: 8,
+                    border: "1px solid #DCE5E1",
+                    boxShadow: "0 4px 12px rgba(17,31,25,0.08)",
+                    fontSize: 12,
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Line
+                  type="monotone"
+                  dataKey="hr"
+                  name="Heart Rate (bpm)"
+                  stroke={COLORS.P}
+                  strokeWidth={2.5}
+                  dot={{ r: 3.5, fill: COLORS.P, strokeWidth: 0 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="sys"
+                  name="BP Systolic (mmHg)"
+                  stroke="#C82333"
+                  strokeWidth={2.5}
+                  dot={{ r: 3.5, fill: "#C82333", strokeWidth: 0 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="dia"
+                  name="BP Diastolic (mmHg)"
+                  stroke="#0369A1"
+                  strokeWidth={2}
+                  strokeDasharray="4 4"
+                  dot={{ r: 3, fill: "#0369A1", strokeWidth: 0 }}
+                />
               </LineChart>
             </ResponsiveContainer>
           </div>
-        </div>
-      )}
-
-      <div style={{ background: "#fff", borderRadius: 20, padding: "22px", border: "1px solid #E0EDE7", marginBottom: 24 }}>
-        <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#1a2e25", marginBottom: 4 }}>{T.symptomTitle}</h3>
-        <p style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif", marginBottom: 14 }}>{T.symptomSub}</p>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
-          {SYMPTOMS.map(s => (
-            <div key={s} className="chip"
-              onClick={() => setSelSymptoms(p => p.includes(s) ? p.filter(x => x !== s) : [...p, s])}
-              style={{
-                padding: "7px 14px", borderRadius: 30, fontSize: 13, fontFamily: "'DM Sans',sans-serif",
-                border: `1.5px solid ${selSymptoms.includes(s) ? COLORS.P : "#D5E8E0"}`,
-                background: selSymptoms.includes(s) ? COLORS.PL : "#FAFDFB",
-                color: selSymptoms.includes(s) ? COLORS.P : "#3d5a4e",
-                fontWeight: selSymptoms.includes(s) ? 500 : 400
-              }}>
-              {s}
-            </div>
-          ))}
-        </div>
-        {selSymptoms.length > 0 && (
-          <button className="hbtn" onClick={handleSymptomAnalyze}
-            style={{ background: COLORS.P, color: "#fff", border: "none", padding: "10px 22px", borderRadius: 10, fontSize: 13, fontFamily: "'DM Sans',sans-serif", cursor: "pointer", fontWeight: 500 }}>
-            {T.analyzeBtn}
-          </button>
-        )}
-      </div>
-
-      <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#1a2e25", marginBottom: 14 }}>{T.appointmentsTitle}</h3>
-      <div style={{ background: "#fff", borderRadius: 16, border: "1px solid #E0EDE7", overflow: "hidden" }}>
-        {APPOINTMENTS.map((a, i, arr) => (
-          <div key={i} style={{ padding: "16px 20px", borderBottom: i < arr.length - 1 ? "1px solid #E8F2EE" : "none", display: "flex", alignItems: "center", gap: 14 }}>
-            <div style={{ width: 46, height: 46, background: COLORS.PL, borderRadius: 12, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <span style={{ fontSize: 9, color: COLORS.P, fontFamily: "'DM Sans',sans-serif", textTransform: "uppercase" }}>{a.date.split(" ")[0]}</span>
-              <span style={{ fontSize: 16, fontWeight: 600, color: COLORS.P, fontFamily: "'Playfair Display',serif" }}>{a.date.split(" ")[1]}</span>
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 14, fontWeight: 500, color: "#1a2e25", fontFamily: "'DM Sans',sans-serif" }}>{a.doctor}</div>
-              <div style={{ fontSize: 12, color: "#7aaa94", fontFamily: "'DM Sans',sans-serif" }}>{a.spec} · {a.time}</div>
-            </div>
-            <span style={{ fontSize: 11, background: a.type === "Video" ? "#E6F1FB" : COLORS.PL, color: a.type === "Video" ? "#185FA5" : COLORS.P, padding: "4px 10px", borderRadius: 20, fontFamily: "'DM Sans',sans-serif" }}>{a.type}</span>
+        ) : (
+          <div
+            style={{
+              padding: "24px 16px",
+              textAlign: "center",
+              background: "var(--bg-subtle)",
+              borderRadius: 8,
+              border: "1px dashed var(--border-strong)",
+            }}
+          >
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 10 }}>
+              Log at least two vitals readings to display a longitudinal trend chart.
+            </p>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowVitalsModal(true)}
+              style={{ fontSize: 12.5, padding: "7px 12px" }}
+            >
+              <Plus size={14} />
+              Log Vitals Reading
+            </button>
           </div>
-        ))}
+        )}
+      </section>
+
+      {/* Two-column lower grid: Symptom Intake + Specialist Quick Launch */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
+        {/* Symptom Intake */}
+        <section className="card" style={{ padding: 20 }}>
+          <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>
+            {T.symptomTitle}
+          </h3>
+          <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 14 }}>
+            {T.symptomSub}
+          </p>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+            {SYMPTOMS.map((s) => {
+              const selected = selSymptoms.includes(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`chip-btn${selected ? " selected" : ""}`}
+                  onClick={() =>
+                    setSelSymptoms((p) =>
+                      p.includes(s) ? p.filter((x) => x !== s) : [...p, s]
+                    )
+                  }
+                >
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              {selSymptoms.length > 0
+                ? `${selSymptoms.length} symptom${selSymptoms.length > 1 ? "s" : ""} selected`
+                : "Select one or more symptoms"}
+            </span>
+            {selSymptoms.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setActiveAgent("symptom");
+                  navigate("/chat");
+                }}
+              >
+                {T.analyzeBtn}
+                <ArrowRight size={14} />
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Care Specialists Directory Strip */}
+        <section className="card" style={{ padding: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
+              {T.agentsTitle}
+            </h3>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Select specialist</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            {AGENT_KEYS.map((key) => {
+              const ag = T.agents[key];
+              const st = agentStatus[key];
+              const color = AGENT_COLORS[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="interactive-card"
+                  onClick={() => {
+                    setActiveAgent(key);
+                    navigate("/chat");
+                  }}
+                  style={{
+                    padding: "11px 12px",
+                    textAlign: "left",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 8,
+                      background: `${color}15`,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <AgentIcon agentKey={key} size={16} color={color} />
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        color: "var(--text-primary)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {ag.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      {st === "processing" ? "Processing..." : ag.role}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
+
+      {/* Upcoming Appointments */}
+      <section>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
+            {T.appointmentsTitle}
+          </h3>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => navigate("/doctors")}
+            style={{ fontSize: 12.5, padding: "6px 10px" }}
+          >
+            <Calendar size={14} />
+            Schedule with a clinician
+          </button>
+        </div>
+
+        <div className="card" style={{ overflow: "hidden" }}>
+          {appointments.map((a, i, arr) => {
+            const [monthPart, dayPart] = (a.date || "Apr 14").split(" ");
+            return (
+              <div
+                key={`${a.doctor}-${a.date}-${i}`}
+                style={{
+                  padding: "14px 18px",
+                  borderBottom: i < arr.length - 1 ? "1px solid var(--border-default)" : "none",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 14,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    background: COLORS.PL,
+                    borderRadius: 8,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <span style={{ fontSize: 10, color: COLORS.P, fontWeight: 600, textTransform: "uppercase" }}>
+                    {monthPart}
+                  </span>
+                  <span className="tabular-nums" style={{ fontSize: 15, fontWeight: 700, color: COLORS.P }}>
+                    {dayPart || "—"}
+                  </span>
+                </div>
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
+                    {a.doctor}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                    {a.spec} · <span className="tabular-nums">{a.time}</span>
+                  </div>
+                </div>
+                <span
+                  className="badge"
+                  style={{
+                    background: a.type === "Video" ? "var(--info-bg)" : COLORS.PL,
+                    color: a.type === "Video" ? "var(--info)" : COLORS.P,
+                  }}
+                >
+                  {a.type}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

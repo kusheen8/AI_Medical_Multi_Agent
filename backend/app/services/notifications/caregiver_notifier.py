@@ -8,6 +8,7 @@ by never sending raw patient data to external providers.
 All provider calls are wrapped with the circuit breaker for resilience.
 """
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
@@ -62,9 +63,7 @@ class CaregiverNotifier:
         # Build sanitized message (no PHI)
         message = self._build_message(severity, trigger, patient_context)
 
-        receipts: list[DeliveryReceipt] = []
-
-        for channel in channels:
+        async def _dispatch_channel(channel: str) -> DeliveryReceipt:
             provider = self._providers.get(channel)
             if provider is None:
                 await logger.awarning(
@@ -72,18 +71,14 @@ class CaregiverNotifier:
                     channel=channel,
                     alert_id=alert_id,
                 )
-                receipts.append(
-                    DeliveryReceipt(
-                        channel=channel,
-                        status=AlertStatus.FAILED,
-                        error=f"No provider configured for channel '{channel}'",
-                    )
+                return DeliveryReceipt(
+                    channel=channel,
+                    status=AlertStatus.FAILED,
+                    error=f"No provider configured for channel '{channel}'",
                 )
-                continue
 
             recipient = contacts.get(channel, f"default-{channel}-recipient")
-
-            receipt = await self._send_via_channel(
+            return await self._send_via_channel(
                 provider=provider,
                 channel=channel,
                 recipient=recipient,
@@ -91,7 +86,11 @@ class CaregiverNotifier:
                 alert_id=alert_id,
                 metadata={"severity": severity, "alert_id": alert_id},
             )
-            receipts.append(receipt)
+
+        # Dispatch all channels concurrently so total latency is bounded by the slowest channel
+        receipts = list(
+            await asyncio.gather(*(_dispatch_channel(ch) for ch in channels))
+        )
 
         await logger.ainfo(
             "notification_dispatch_complete",

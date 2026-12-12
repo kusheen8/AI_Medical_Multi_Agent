@@ -373,3 +373,89 @@ class TestSeedDefaultPolicies:
         engine = _make_engine(rules=[_make_rule()])
         count = await engine.seed_default_policies()
         assert count == 0
+
+
+# ── Streamlining & Caching Tests ─────────────────────────────────────────
+
+
+class TestPolicyOptimization:
+    """Tests for trigger consolidation, rule caching, and consecutive pre-fetch."""
+
+    @pytest.mark.asyncio
+    async def test_evaluate_with_consolidate_true(self):
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="High rule",
+                    risk_level="high",
+                    threshold_params={"min_risk_level": "high"},
+                    action="alert",
+                    severity="error",
+                    channels=["sms", "email"],
+                ),
+                _make_rule(
+                    name="Medium rule",
+                    risk_level="medium",
+                    threshold_params={"min_risk_level": "medium"},
+                    action="info",
+                    severity="warning",
+                    channels=["email"],
+                ),
+                _make_rule(
+                    name="Emergency",
+                    condition_type="emergency_pattern",
+                    action="escalate",
+                    severity="critical",
+                    channels=["push", "email"],
+                ),
+            ]
+        )
+        triggers = await engine.evaluate(
+            "patient-1",
+            "high",
+            "chest pain with shortness of breath",
+            consolidate=True,
+        )
+        assert len(triggers) == 1
+        t = triggers[0]
+        assert t.severity == "critical"
+        assert t.action == PolicyAction.ESCALATE
+        assert t.channels == ["sms", "email", "push"]
+        assert "Emergency" in t.rule_name
+
+    @pytest.mark.asyncio
+    async def test_rule_cache_reuses_active_rules(self):
+        engine = _make_engine(rules=[_make_rule(risk_level="high")])
+        await engine.evaluate("patient-1", "high", "headache")
+        await engine.evaluate("patient-2", "high", "dizziness")
+        assert engine._policy_repo.get_active_rules.call_count == 1
+
+        engine.invalidate_cache()
+        await engine.evaluate("patient-3", "high", "fatigue")
+        assert engine._policy_repo.get_active_rules.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_consecutive_rules_prefetch_once(self):
+        records = [
+            {"risk_level": "high", "_id": ObjectId()},
+            {"risk_level": "high", "_id": ObjectId()},
+            {"risk_level": "high", "_id": ObjectId()},
+        ]
+        engine = _make_engine(
+            rules=[
+                _make_rule(
+                    name="Consecutive 2",
+                    condition_type="consecutive_high",
+                    threshold_params={"consecutive_count": 2, "check_level": "high"},
+                ),
+                _make_rule(
+                    name="Consecutive 3",
+                    condition_type="consecutive_high",
+                    threshold_params={"consecutive_count": 3, "check_level": "high"},
+                ),
+            ],
+            records=records,
+        )
+        triggers = await engine.evaluate("patient-1", "high", "symptoms")
+        assert len(triggers) == 2
+        assert engine._record_repo.list_by_patient_id.call_count == 1

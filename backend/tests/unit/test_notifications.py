@@ -198,6 +198,36 @@ class TestCaregiverNotifier:
         assert "circuit breaker" in receipts[0].error.lower()
 
     @pytest.mark.asyncio
+    async def test_dispatch_channels_run_concurrently(self):
+        """Multi-channel dispatch executes in parallel via asyncio.gather."""
+        import asyncio
+        import time
+
+        async def _slow_send(recipient: str, message: str, metadata: dict | None = None):
+            await asyncio.sleep(0.15)
+            return ProviderResponse(success=True, provider_message_id="OK", status_code=200)
+
+        sms = MagicMock(spec=NotificationProvider)
+        sms.channel_name = "sms"
+        sms.send = AsyncMock(side_effect=_slow_send)
+
+        email = MagicMock(spec=NotificationProvider)
+        email.channel_name = "email"
+        email.send = AsyncMock(side_effect=_slow_send)
+
+        notifier = CaregiverNotifier(providers={"sms": sms, "email": email})
+        alert = self._make_alert_doc(channels=["sms", "email"])
+
+        t0 = time.monotonic()
+        receipts = await notifier.dispatch(alert, self._make_context())
+        elapsed = time.monotonic() - t0
+
+        assert len(receipts) == 2
+        assert all(r.status == AlertStatus.SENT for r in receipts)
+        # Sequential execution would take >= 0.30s; concurrent completes near ~0.15s
+        assert elapsed < 0.25
+
+    @pytest.mark.asyncio
     async def test_dispatch_with_provider_exception(self):
         """Provider raises exception → receipt shows failed."""
         mock_provider = MagicMock(spec=NotificationProvider)

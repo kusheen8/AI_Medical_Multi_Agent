@@ -11,7 +11,9 @@ Error handling:
 - Structured logging with latency tracking
 """
 
+import re
 import time
+from typing import Any, Literal
 
 import httpx
 import structlog
@@ -56,6 +58,9 @@ class OllamaClient:
         self._base_url = settings.OLLAMA_BASE_URL
         self._model = settings.OLLAMA_MODEL
         self._timeout = getattr(settings, "OLLAMA_TIMEOUT", 30)
+        self._num_ctx = getattr(settings, "OLLAMA_NUM_CTX", 4096)
+        self._num_predict = getattr(settings, "OLLAMA_NUM_PREDICT", 768)
+        self._keep_alive = getattr(settings, "OLLAMA_KEEP_ALIVE", "10m")
         self._client = AsyncClient(host=self._base_url)
 
     async def generate(
@@ -63,6 +68,8 @@ class OllamaClient:
         prompt: str,
         system_prompt: str | None = None,
         timeout: float | None = None,
+        response_format: Literal["", "json"] | dict[str, Any] | None = None,
+        num_predict: int | None = None,
     ) -> str:
         """Generate a response from the local LLM.
 
@@ -80,24 +87,34 @@ class OllamaClient:
             OllamaResponseError: If the response is malformed.
         """
         effective_timeout = timeout or self._timeout
+        effective_num_predict = num_predict or self._num_predict
         start = time.perf_counter()
 
         try:
             import asyncio
 
+            think_opt: bool | None = False if "qwen" in self._model.lower() else None
+
             response = await asyncio.wait_for(
                 self._client.chat(
                     model=self._model,
                     messages=self._build_messages(prompt, system_prompt),
-                    options={"num_predict": 2048},
+                    options={
+                        "num_ctx": self._num_ctx,
+                        "num_predict": effective_num_predict,
+                    },
+                    format=response_format,
+                    keep_alive=self._keep_alive,
+                    think=think_opt,
                 ),
                 timeout=effective_timeout,
             )
 
             latency_ms = (time.perf_counter() - start) * 1000
 
-            # Extract response text
-            content = response.get("message", {}).get("content", "")
+            # Extract response text and strip any <think>...</think> blocks
+            content = str(response.get("message", {}).get("content", ""))
+            content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
             if not content:
                 raise OllamaResponseError("Empty response from Ollama model.")
 

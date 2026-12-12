@@ -293,6 +293,156 @@ class TestAnalysisWorker:
         await worker._process_task(task_doc)
         mock_coordinator.generate_reasoning_trace.assert_called_once()
 
+    @pytest.mark.asyncio
+    async def test_mark_done_not_blocked_by_slow_alert_dispatch(
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_analyzer,
+        mock_patient_repo,
+        mock_record_repo,
+        mock_trace_repo,
+    ) -> None:
+        """Task completes immediately; consolidated alert dispatches asynchronously."""
+        import time
+        from app.models.alert import AlertStatus, DeliveryReceipt
+        from app.models.policy_rule import AlertTrigger, PolicyAction
+
+        policy_engine = MagicMock()
+        policy_engine.evaluate = AsyncMock(
+            return_value=[
+                AlertTrigger(
+                    rule_id="r1",
+                    rule_name="Medium Risk",
+                    action=PolicyAction.INFO,
+                    severity="warning",
+                    channels=["email"],
+                    reason="Medium threshold met",
+                ),
+                AlertTrigger(
+                    rule_id="r2",
+                    rule_name="High Risk",
+                    action=PolicyAction.ALERT,
+                    severity="error",
+                    channels=["sms", "email"],
+                    reason="High threshold met",
+                ),
+            ]
+        )
+
+        alert_repo = MagicMock()
+        alert_id = ObjectId()
+        alert_repo.find_by_idempotency_key = AsyncMock(return_value=None)
+        alert_repo.create = AsyncMock(return_value={"_id": alert_id})
+        alert_repo.add_delivery_receipts = AsyncMock()
+
+        async def _slow_dispatch(*args, **kwargs):
+            await asyncio.sleep(0.25)
+            return [
+                DeliveryReceipt(channel="sms", status=AlertStatus.SENT),
+                DeliveryReceipt(channel="email", status=AlertStatus.SENT),
+            ]
+
+        notifier = MagicMock()
+        notifier.dispatch = AsyncMock(side_effect=_slow_dispatch)
+
+        worker = AnalysisWorker(
+            worker_id="test-analysis-async",
+            queue=mock_queue,
+            coordinator=mock_coordinator,
+            analyzer=mock_analyzer,
+            patient_repo=mock_patient_repo,
+            record_repo=mock_record_repo,
+            trace_repo=mock_trace_repo,
+            policy_engine=policy_engine,
+            notifier=notifier,
+            alert_repo=alert_repo,
+        )
+
+        task_doc = {
+            "_id": ObjectId(),
+            "task_type": TaskType.SYMPTOM_ANALYSIS.value,
+            "patient_id": str(ObjectId()),
+            "payload": {"symptoms": "chest tightness"},
+            "status": "processing",
+        }
+
+        t0 = time.monotonic()
+        await worker._process_task(task_doc)
+        elapsed = time.monotonic() - t0
+
+        # Task must be marked done immediately without waiting for the 0.25s SMTP dispatch
+        mock_queue.mark_done.assert_called_once()
+        assert elapsed < 0.15
+
+        await worker.drain_alerts(timeout=2.0)
+
+        # Overlapping triggers consolidated into 1 alert & 1 batch receipt update
+        alert_repo.create.assert_called_once()
+        notifier.dispatch.assert_called_once()
+        alert_repo.add_delivery_receipts.assert_called_once()
+        _, kwargs = alert_repo.add_delivery_receipts.call_args
+        assert kwargs.get("status") == "sent"
+
+    @pytest.mark.asyncio
+    async def test_duplicate_task_alert_deduplicated(
+        self,
+        mock_queue,
+        mock_coordinator,
+        mock_analyzer,
+        mock_patient_repo,
+        mock_record_repo,
+        mock_trace_repo,
+    ) -> None:
+        """Existing alert for the same task idempotency key skips duplicate dispatch."""
+        from app.models.policy_rule import AlertTrigger, PolicyAction
+
+        policy_engine = MagicMock()
+        policy_engine.evaluate = AsyncMock(
+            return_value=[
+                AlertTrigger(
+                    rule_id="r1",
+                    rule_name="High Risk",
+                    action=PolicyAction.ALERT,
+                    severity="error",
+                    channels=["email"],
+                    reason="High threshold met",
+                )
+            ]
+        )
+
+        alert_repo = MagicMock()
+        alert_repo.find_by_idempotency_key = AsyncMock(return_value={"_id": ObjectId()})
+        alert_repo.create = AsyncMock()
+
+        notifier = MagicMock()
+        notifier.dispatch = AsyncMock()
+
+        worker = AnalysisWorker(
+            worker_id="test-analysis-dedup",
+            queue=mock_queue,
+            coordinator=mock_coordinator,
+            analyzer=mock_analyzer,
+            patient_repo=mock_patient_repo,
+            record_repo=mock_record_repo,
+            trace_repo=mock_trace_repo,
+            policy_engine=policy_engine,
+            notifier=notifier,
+            alert_repo=alert_repo,
+        )
+
+        await worker._evaluate_and_alert(
+            task_id="abc123",
+            patient_id="patient-1",
+            patient_doc={"age": 65},
+            risk_level="high",
+            symptoms="fever",
+            analysis_result={},
+        )
+
+        alert_repo.create.assert_not_called()
+        notifier.dispatch.assert_not_called()
+
 
 # ── SummarizationWorker Tests ───────────────────────────────────────────
 

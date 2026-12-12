@@ -12,7 +12,9 @@ from fastapi import HTTPException, Request, status
 
 from app.db.client import AsyncMongoClient
 from app.db.repositories.alert_repository import AlertRepository
+from app.db.repositories.appointment_repository import AppointmentRepository
 from app.db.repositories.audit_repository import AuditRepository
+from app.db.repositories.doctor_repository import DoctorRepository
 from app.db.repositories.idempotency_repository import IdempotencyRepository
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
 from app.db.repositories.patient_repository import PatientRepository
@@ -98,6 +100,18 @@ def get_vitals_repository(request: Request) -> VitalsRepository:
     """Build a VitalsRepository using the shared DB client."""
     db_client: AsyncMongoClient = request.app.state.db_client
     return VitalsRepository(db_client)
+
+
+def get_doctor_repository(request: Request) -> DoctorRepository:
+    """Build a DoctorRepository using the shared DB client."""
+    db_client: AsyncMongoClient = request.app.state.db_client
+    return DoctorRepository(db_client)
+
+
+def get_appointment_repository(request: Request) -> AppointmentRepository:
+    """Build an AppointmentRepository using the shared DB client."""
+    db_client: AsyncMongoClient = request.app.state.db_client
+    return AppointmentRepository(db_client)
 
 
 async def ensure_patient_exists(

@@ -130,6 +130,8 @@ _NAME_EXCLUSIONS = frozenset(
         "Pattern Detection",
         "Structured Analysis",
         "Narrative Clinical",
+        "Analysis Period",
+        "Vitals Information",
     }
 )
 

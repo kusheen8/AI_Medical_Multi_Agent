@@ -1,8 +1,19 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { LANGS } from "../constants/i18n";
-import { DOCTORS, RECORDS } from "../data/mockData";
-import { authApi, patientsApi, alertsApi, healthApi, tokenStore, loginDemoAccount } from "../services/apiService";
+import { COLORS } from "../constants/theme";
+import { DOCTORS, RECORDS, APPOINTMENTS } from "../data/mockData";
+import {
+  authApi,
+  patientsApi,
+  alertsApi,
+  healthApi,
+  doctorsApi,
+  appointmentsApi,
+  tokenStore,
+  loginDemoAccount,
+} from "../services/apiService";
 import { AppContext } from "./AppContextDef";
+import { calculateAgeFromDob, isPatientElderly } from "../utils/ageUtils";
 
 const getLS = (key, def) => {
   try {
@@ -14,8 +25,44 @@ const getLS = (key, def) => {
 };
 
 const setLS = (key, val) => {
-  localStorage.setItem(key, JSON.stringify(val));
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch {
+    // Ignore storage quota errors
+  }
 };
+
+function normalizeRiskLabel(val) {
+  const lower = String(val || "stable").toLowerCase();
+  if (lower === "critical" || lower === "high") return "Critical";
+  if (lower === "monitoring" || lower === "medium") return "Monitoring";
+  return "Stable";
+}
+
+function mapDoctorDoc(d) {
+  return {
+    dbId: d.id,
+    name: d.name,
+    spec: d.specialty,
+    rating: d.rating ?? 5.0,
+    avail: d.availability || "Available",
+    img: d.initials || "DR",
+    color: d.color || COLORS.P,
+    email: d.email || null,
+  };
+}
+
+function mapAppointmentDoc(a) {
+  return {
+    dbId: a.id,
+    date: a.date,
+    time: a.time,
+    doctor: a.doctor_name,
+    spec: a.specialty || "General",
+    type: a.consultation_type || "Video",
+    status: a.status || "scheduled",
+  };
+}
 
 export function AppProvider({ children }) {
   const [lang, setLang] = useState("en");
@@ -25,30 +72,75 @@ export function AppProvider({ children }) {
   const [userRole, setUserRole] = useState(() => getLS("auth_role", "patient"));
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState(null);
-  // Whether we are connected to the real backend (false → offline/mock mode)
   const [backendOnline, setBackendOnline] = useState(false);
+  const [ollamaAvailable, setOllamaAvailable] = useState(false);
+
+  // Toast notifications
+  const [toasts, setToasts] = useState([]);
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+  const notify = useCallback((message, type = "info") => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
 
   // User Data State
-  const [userData, setUserData] = useState(() => getLS("auth_user", {
-    name: "Rohan Kumar",
-    id: "#8821",
-    email: "rohan.kumar@email.com",
-    phone: "+91 9876543210",
-    age: 32,
-    bloodGroup: "O+",
-    weight: "72kg",
-    height: "178cm",
-    patientDbId: null, // real MongoDB patient _id
-  }));
+  const [userData, setUserData] = useState(() =>
+    getLS("auth_user", {
+      name: "Rohan Kumar",
+      id: "#8821",
+      email: "rohan.kumar@email.com",
+      phone: "+91 9876543210",
+      dob: "1994-05-14",
+      age: 32,
+      bloodGroup: "O+",
+      weight: "72kg",
+      height: "178cm",
+      conditions: [],
+      medications: [],
+      allergies: [],
+      patientDbId: null,
+    })
+  );
 
-  // App Master Data — starts from mock, gets overwritten by API data
-  const [localDoctors, setLocalDoctors] = useState(() => getLS("data_docs", DOCTORS));
-  const [localRecords, setLocalRecords] = useState(() => getLS("data_recs", RECORDS));
-  const [localPatients, setLocalPatients] = useState(() => getLS("data_pats", [
+  // Elderly Voice Mode (auto-enabled at age 60+, persisted in DB when patientDbId exists)
+  const [elderlyOverride, setElderlyOverride] = useState(() =>
+    getLS("elderly_override", null)
+  );
+  useEffect(() => {
+    setLS("elderly_override", elderlyOverride);
+  }, [elderlyOverride]);
+
+  const ageBasedElderly = isPatientElderly(userData);
+  const elderlyMode =
+    userRole === "patient" &&
+    (elderlyOverride !== null ? Boolean(elderlyOverride) : ageBasedElderly);
+
+  const setElderlyMode = useCallback(
+    (nextVal) => {
+      setElderlyOverride(nextVal);
+      if (backendOnline && userData?.patientDbId) {
+        patientsApi
+          .update(userData.patientDbId, { elderly_mode_override: nextVal })
+          .catch(() => null);
+      }
+    },
+    [backendOnline, userData?.patientDbId]
+  );
+
+  // Domain Data — hydrated from MongoDB when online; falls back to mock defaults offline
+  const [localDoctors, setLocalDoctors] = useState(DOCTORS);
+  const [localRecords, setLocalRecords] = useState(RECORDS);
+  const [appointments, setAppointments] = useState(APPOINTMENTS);
+  const [localPatients, setLocalPatients] = useState([
     { name: "Rohan Kumar", id: "#8821", status: "Stable", lastVisit: "12 Apr 2026" },
     { name: "Anita Sharma", id: "#8822", status: "Critical", lastVisit: "10 Apr 2026" },
     { name: "Vikram Singh", id: "#8823", status: "Monitoring", lastVisit: "05 Apr 2026" },
-  ]));
+  ]);
 
   // SOS State
   const [showSOS, setShowSOS] = useState(false);
@@ -58,19 +150,32 @@ export function AppProvider({ children }) {
   const [sosSent, setSosSent] = useState(false);
   const [sosError, setSosError] = useState(null);
   const [sosResult, setSosResult] = useState(null);
-  const [caregiverEmail, setCaregiverEmail] = useState(() => {
-    try {
-      return localStorage.getItem("caregiver_email") || "caregiver@hospital.org";
-    } catch {
-      return "caregiver@hospital.org";
-    }
-  });
+  const [caregiverEmailState, setCaregiverEmailState] = useState(
+    () => userData?.caregiverEmail || "caregiver@hospital.org"
+  );
+
+  const setCaregiverEmail = useCallback(
+    (nextEmail) => {
+      const cleaned = String(nextEmail || "").trim();
+      setCaregiverEmailState(cleaned);
+      if (backendOnline && userData?.patientDbId && cleaned) {
+        patientsApi
+          .update(userData.patientDbId, { caregiver_email: cleaned })
+          .catch(() => null);
+      }
+    },
+    [backendOnline, userData?.patientDbId]
+  );
 
   // Chat/AI State
   const [activeAgent, setActiveAgent] = useState("symptom");
   const [agentStatus, setAgentStatus] = useState({
-    symptom: "online", cardio: "online", pharma: "online",
-    triage: "online", diet: "online", mental: "online"
+    symptom: "online",
+    cardio: "online",
+    pharma: "online",
+    triage: "online",
+    diet: "online",
+    mental: "online",
   });
 
   // Dashboard state
@@ -79,94 +184,178 @@ export function AppProvider({ children }) {
   // Sidebar Layout
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Persistence Effects
+  // Persist auth identity & session state
   useEffect(() => { setLS("auth_stat", isAuthenticated); }, [isAuthenticated]);
   useEffect(() => { setLS("auth_role", userRole); }, [userRole]);
   useEffect(() => { setLS("auth_user", userData); }, [userData]);
-  useEffect(() => { setLS("data_docs", localDoctors); }, [localDoctors]);
-  useEffect(() => { setLS("data_recs", localRecords); }, [localRecords]);
-  useEffect(() => { setLS("data_pats", localPatients); }, [localPatients]);
 
   const T = LANGS[lang].t;
   const isRTL = LANGS[lang].rtl;
 
-  // ── Fetch real patients list from backend ──────────────────────────────
+  const syncDoctors = useCallback(async () => {
+    try {
+      const result = await doctorsApi.list(1, 50);
+      if (Array.isArray(result?.items)) {
+        setLocalDoctors(result.items.map(mapDoctorDoc));
+      }
+    } catch {
+      // Backend unreachable — keep fallback
+    }
+  }, []);
+
+  const syncAppointments = useCallback(async (patientId) => {
+    try {
+      const result = patientId
+        ? await appointmentsApi.listForPatient(patientId, 1, 50)
+        : await appointmentsApi.listAll(1, 50);
+      if (Array.isArray(result?.items)) {
+        setAppointments(result.items.map(mapAppointmentDoc));
+      }
+    } catch {
+      // Backend unreachable — keep fallback
+    }
+  }, []);
+
+  const addAppointment = useCallback(
+    async (appt) => {
+      const patientId = userData?.patientDbId || userData?.backendId;
+      if (backendOnline && patientId) {
+        const created = await appointmentsApi.create({
+          patient_id: patientId,
+          doctor_id: appt.doctorId || null,
+          doctor_name: appt.doctor,
+          specialty: appt.spec || "General",
+          date: appt.date,
+          time: appt.time,
+          consultation_type: appt.type || "Video",
+        });
+        const mapped = mapAppointmentDoc(created);
+        setAppointments((prev) => [mapped, ...prev]);
+        return mapped;
+      }
+      setAppointments((prev) => [appt, ...prev]);
+      return appt;
+    },
+    [backendOnline, userData?.patientDbId, userData?.backendId]
+  );
+
   const syncPatients = useCallback(async () => {
     try {
-      const result = await patientsApi.list(1, 50);
-      if (result?.items?.length) {
-        const mapped = result.items.map(p => ({
+      const result = await patientsApi.list(1, 100);
+      if (Array.isArray(result?.items)) {
+        const mapped = result.items.map((p) => ({
           name: p.full_name || p.name,
           id: p.id,
-          status: p.risk_level || "Stable",
-          lastVisit: p.updated_at ? new Date(p.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—",
+          status: normalizeRiskLabel(p.risk_level),
+          assignedDoctor: p.assigned_doctor || null,
+          conditions: p.conditions || [],
+          lastVisit: p.updated_at
+            ? new Date(p.updated_at).toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })
+            : "—",
           dbId: p.id,
         }));
         setLocalPatients(mapped);
       }
     } catch {
-      // Backend unreachable — keep mock data
+      // Backend unreachable — keep fallback
     }
   }, []);
 
-  // ── Look up patient record by name after login ──────────────────────────
-  const syncPatientRecord = useCallback(async (userName) => {
-    if (!userName) return null;
-    try {
-      const result = await patientsApi.list(1, 10, userName);
-      if (result?.items?.length) {
-        const match = result.items[0];
-        setUserData(prev => ({ ...prev, patientDbId: match.id }));
-        return match.id;
-      } else {
-        // If no match found by name, check if existing patientDbId is valid
-        setUserData(prev => {
-          if (prev.patientDbId) {
-            patientsApi.get(prev.patientDbId).catch(err => {
-              if (err.status === 404 || err.message?.toLowerCase().includes("not found")) {
-                setUserData(p => ({ ...p, patientDbId: null }));
-              }
-            });
+  const syncPatientRecord = useCallback(
+    async (userName) => {
+      if (!userName) return null;
+      try {
+        const result = await patientsApi.list(1, 10, userName);
+        if (result?.items?.length) {
+          const match = result.items[0];
+          const dobStr = match.dob ? String(match.dob).split("T")[0] : null;
+          const computedAge = calculateAgeFromDob(dobStr);
+          setUserData((prev) => ({
+            ...prev,
+            patientDbId: match.id,
+            dob: dobStr || prev.dob,
+            age: computedAge ?? prev.age,
+            phone: match.phone ?? prev.phone,
+            bloodGroup: match.blood_group ?? prev.bloodGroup,
+            weight: match.weight ?? prev.weight,
+            height: match.height ?? prev.height,
+            caregiverEmail: match.caregiver_email ?? prev.caregiverEmail,
+            conditions: match.conditions ?? prev.conditions ?? [],
+            medications: match.medications ?? prev.medications ?? [],
+            allergies: match.allergies ?? prev.allergies ?? [],
+          }));
+          if (match.caregiver_email) {
+            setCaregiverEmailState(match.caregiver_email);
           }
-          return prev;
-        });
+          if (
+            match.elderly_mode_override !== null &&
+            match.elderly_mode_override !== undefined
+          ) {
+            setElderlyOverride(Boolean(match.elderly_mode_override));
+          }
+          await syncAppointments(match.id);
+          return match.id;
+        }
+      } catch {
+        // Non-fatal
       }
-    } catch {
-      // Non-fatal
-    }
-    return null;
-  }, []);
+      return null;
+    },
+    [syncAppointments]
+  );
 
-  // ── Rehydrate session on mount (if token in localStorage) ──────────────
+  // Rehydrate session on mount
   useEffect(() => {
     const token = tokenStore.getAccess();
     if (token && isAuthenticated) {
-      authApi.me()
-        .then(async user => {
+      authApi
+        .me()
+        .then(async (user) => {
           setBackendOnline(true);
-          setUserData(prev => ({
+          setUserData((prev) => ({
             ...prev,
             name: user.full_name,
             email: user.email,
             backendId: user.id,
           }));
-          await syncPatients();
-          // Try to auto-link existing patient record
-          await syncPatientRecord(user.full_name);
+          await Promise.all([syncPatients(), syncDoctors()]);
+          if ((user.role || userRole) === "patient") {
+            await syncPatientRecord(user.full_name);
+          }
         })
         .catch(() => {
-          // Token expired or backend down — keep local state
+          // Token expired or backend down
         });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Probe backend health on mount ───────────────────────────────────────
+  // Probe backend health and dependency availability on mount
   useEffect(() => {
-    healthApi.check()
-      .then(() => setBackendOnline(true))
-      .catch(() => setBackendOnline(false));
-  }, []);
+    healthApi
+      .check()
+      .then(() => {
+        setBackendOnline(true);
+        syncDoctors();
+        return healthApi.dependencies().catch(() => null);
+      })
+      .then((deps) => {
+        if (deps?.dependencies) {
+          const ollama = deps.dependencies.find((d) => d.name === "ollama");
+          setOllamaAvailable(
+            Boolean(ollama && ollama.status === "healthy" && ollama.details?.model_available)
+          );
+        }
+      })
+      .catch(() => {
+        setBackendOnline(false);
+        setOllamaAvailable(false);
+      });
+  }, [syncDoctors]);
 
   const cancelSOS = useCallback(() => {
     setSosActivated(false);
@@ -178,62 +367,61 @@ export function AppProvider({ children }) {
     setSosResult(null);
   }, []);
 
-  const sendSOSAlert = useCallback(async (customEmail) => {
-    setSosLoading(true);
-    setSosError(null);
+  const sendSOSAlert = useCallback(
+    async (customEmail) => {
+      setSosLoading(true);
+      setSosError(null);
 
-    const targetEmail = (customEmail || caregiverEmail || "caregiver@hospital.org").trim();
-    if (targetEmail) {
+      const targetEmail = (customEmail || caregiverEmailState || "caregiver@hospital.org").trim();
+      if (backendOnline && userData?.patientDbId && targetEmail) {
+        patientsApi
+          .update(userData.patientDbId, { caregiver_email: targetEmail })
+          .catch(() => null);
+      }
+
+      const patientId = userData?.patientDbId || userData?.backendId || "507f1f77bcf86cd799439011";
+
+      const payload = {
+        patient_id: patientId,
+        severity: "critical",
+        trigger: `Emergency SOS triggered by ${userData?.name || "Patient"} from the care portal`,
+        channels: ["email"],
+        caregiver_contacts: {
+          email: targetEmail,
+        },
+      };
+
       try {
-        localStorage.setItem("caregiver_email", targetEmail);
-      } catch {
-        // Non-fatal
-      }
-    }
-
-    // Resolving patient ID: prefer linked MongoDB _id, fallback to demo patient ObjectId
-    const patientId = userData?.patientDbId || userData?.backendId || "507f1f77bcf86cd799439011";
-
-    const payload = {
-      patient_id: patientId,
-      severity: "critical",
-      trigger: `EMERGENCY SOS: Patient ${userData?.name || "Rohan Kumar"} pressed the SOS emergency alert button from portal`,
-      channels: ["email"],
-      caregiver_contacts: {
-        email: targetEmail,
-      },
-    };
-
-    try {
-      const result = await alertsApi.create(payload);
-      setBackendOnline(true);
-      setSosResult(result);
-      setSosSent(true);
-    } catch (err) {
-      console.warn("Backend alert dispatch failed, checking error:", err);
-      if (err.message?.includes("Failed to fetch") || err.message?.includes("NetworkError")) {
-        setBackendOnline(false);
-        setSosResult({
-          id: "sim_" + Date.now().toString(16),
-          status: "simulated_offline",
-          simulated: true,
-          recipient: targetEmail,
-        });
+        const result = await alertsApi.create(payload);
+        setBackendOnline(true);
+        setSosResult(result);
         setSosSent(true);
-      } else {
-        setSosError(err.message || "Failed to dispatch SOS alert");
+      } catch (err) {
+        if (err.message?.includes("Failed to fetch") || err.message?.includes("NetworkError")) {
+          setBackendOnline(false);
+          setSosResult({
+            id: "sim_" + Date.now().toString(16),
+            status: "simulated_offline",
+            simulated: true,
+            recipient: targetEmail,
+          });
+          setSosSent(true);
+        } else {
+          setSosError(err.message || "Failed to dispatch SOS alert");
+        }
+      } finally {
+        setSosLoading(false);
       }
-    } finally {
-      setSosLoading(false);
-    }
-  }, [caregiverEmail, userData]);
+    },
+    [caregiverEmailState, backendOnline, userData]
+  );
 
   // Countdown timer when SOS is activated
   useEffect(() => {
     let timer = null;
     if (sosActivated && !sosSent && !sosLoading && sosCountdown > 0) {
       timer = setInterval(() => {
-        setSosCountdown(prev => {
+        setSosCountdown((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
             sendSOSAlert();
@@ -248,81 +436,164 @@ export function AppProvider({ children }) {
     };
   }, [sosActivated, sosSent, sosLoading, sosCountdown, sendSOSAlert]);
 
-  // ── Login: tries real backend, falls back to local mode ───────────────
-  const loginUser = useCallback(async (role) => {
-    setAuthLoading(true);
-    setAuthError(null);
+  // Demo role login
+  const loginUser = useCallback(
+    async (role) => {
+      setAuthLoading(true);
+      setAuthError(null);
 
-    // Demo display names / IDs
-    const DEMO_DISPLAY = {
-      patient: { name: "Rohan Kumar", id: "#8821" },
-      doctor:  { name: "Dr. Ayesha Kapoor", id: "DOC-001" },
-      admin:   { name: "System Admin", id: "ADM-999" },
-    };
+      const DEMO_DISPLAY = {
+        patient: { name: "Rohan Kumar", id: "#8821", dob: "1994-05-14", age: 32 },
+        elderly_patient: {
+          name: "Anita Sharma",
+          id: "#8822",
+          dob: "1958-11-03",
+          age: 68,
+          conditions: ["coronary artery disease", "hypertension", "type 2 diabetes"],
+          medications: ["atorvastatin 20mg", "metoprolol 50mg", "aspirin 75mg"],
+          allergies: ["sulfa drugs"],
+        },
+        doctor: { name: "Dr. Ayesha Kapoor", id: "DOC-001" },
+        admin: { name: "System Admin", id: "ADM-999" },
+      };
 
-    // Try real backend first
-    const tokens = await loginDemoAccount(role);
+      const appRole = role === "elderly_patient" ? "patient" : role;
+      setElderlyOverride(null);
+      const tokens = await loginDemoAccount(role);
 
-    if (tokens) {
-      // Backend is online — fetch real user profile
+      if (tokens) {
+        try {
+          const user = await authApi.me();
+          setBackendOnline(true);
+          setUserData((prev) => ({
+            ...prev,
+            ...DEMO_DISPLAY[role],
+            name: user.full_name,
+            email: user.email,
+            backendId: user.id,
+          }));
+          await Promise.all([syncPatients(), syncDoctors()]);
+          if (appRole === "patient") {
+            await syncPatientRecord(user.full_name);
+          }
+        } catch {
+          setUserData((prev) => ({ ...prev, ...DEMO_DISPLAY[role] }));
+        }
+      } else {
+        setBackendOnline(false);
+        setUserData((prev) => ({ ...prev, ...DEMO_DISPLAY[role] }));
+      }
+
+      setUserRole(appRole);
+      setIsAuthenticated(true);
+      setAuthLoading(false);
+    },
+    [syncPatients, syncDoctors, syncPatientRecord]
+  );
+
+  // Standard email + password sign in
+  const loginWithCredentials = useCallback(
+    async (email, password) => {
+      setAuthLoading(true);
+      setAuthError(null);
+      setElderlyOverride(null);
       try {
+        const tokens = await authApi.login(email.trim(), password);
+        tokenStore.setTokens(tokens.access_token, tokens.refresh_token);
         const user = await authApi.me();
         setBackendOnline(true);
-        setUserData(prev => ({
+        setUserData((prev) => ({
           ...prev,
           name: user.full_name,
           email: user.email,
           backendId: user.id,
         }));
-        await syncPatients();
-        // Auto-link existing patient record by name
-        await syncPatientRecord(user.full_name);
-      } catch {
-        // Could not fetch profile; proceed anyway
-        setUserData(prev => ({ ...prev, ...DEMO_DISPLAY[role] }));
+        const role = user.role || "patient";
+        setUserRole(role);
+        await Promise.all([syncPatients(), syncDoctors()]);
+        if (role === "patient") {
+          await syncPatientRecord(user.full_name);
+        }
+        setIsAuthenticated(true);
+        return true;
+      } catch (err) {
+        setAuthError(err.message || "Invalid email or password.");
+        return false;
+      } finally {
+        setAuthLoading(false);
       }
-    } else {
-      // Backend offline → local mock mode
-      setBackendOnline(false);
-      setUserData(prev => ({ ...prev, ...DEMO_DISPLAY[role] }));
-    }
-
-    setUserRole(role);
-    setIsAuthenticated(true);
-    setAuthLoading(false);
-  }, [syncPatients, syncPatientRecord]);
+    },
+    [syncPatients, syncDoctors, syncPatientRecord]
+  );
 
   const logoutUser = useCallback(async () => {
     if (backendOnline) {
       await authApi.logout().catch(() => null);
     }
     tokenStore.clear();
+    setElderlyOverride(null);
     setIsAuthenticated(false);
-    setBackendOnline(false);
     setUserRole("patient");
   }, [backendOnline]);
 
   const contextValue = {
-    lang, setLang, T, isRTL,
-    isAuthenticated, userRole, loginUser, logoutUser,
-    authLoading, authError, backendOnline,
-    userData, setUserData,
-    localDoctors, setLocalDoctors,
-    localRecords, setLocalRecords,
-    localPatients, setLocalPatients,
+    lang,
+    setLang,
+    T,
+    isRTL,
+    isAuthenticated,
+    userRole,
+    loginUser,
+    loginWithCredentials,
+    logoutUser,
+    authLoading,
+    authError,
+    setAuthError,
+    backendOnline,
+    ollamaAvailable,
+    userData,
+    setUserData,
+    localDoctors,
+    setLocalDoctors,
+    syncDoctors,
+    localRecords,
+    setLocalRecords,
+    appointments,
+    addAppointment,
+    syncAppointments,
+    localPatients,
+    setLocalPatients,
     syncPatients,
-    showSOS, setShowSOS, sosActivated, setSosActivated,
-    sosCountdown, setSosCountdown, cancelSOS,
-    sosLoading, sosSent, sosError, sosResult,
-    caregiverEmail, setCaregiverEmail, sendSOSAlert,
-    activeAgent, setActiveAgent, agentStatus, setAgentStatus,
-    selSymptoms, setSelSymptoms,
-    sidebarOpen, setSidebarOpen,
+    showSOS,
+    setShowSOS,
+    sosActivated,
+    setSosActivated,
+    sosCountdown,
+    setSosCountdown,
+    cancelSOS,
+    sosLoading,
+    sosSent,
+    sosError,
+    sosResult,
+    caregiverEmail: caregiverEmailState,
+    setCaregiverEmail,
+    sendSOSAlert,
+    activeAgent,
+    setActiveAgent,
+    agentStatus,
+    setAgentStatus,
+    selSymptoms,
+    setSelSymptoms,
+    sidebarOpen,
+    setSidebarOpen,
+    elderlyMode,
+    setElderlyMode,
+    ageBasedElderly,
+    elderlyOverride,
+    toasts,
+    notify,
+    dismissToast,
   };
 
-  return (
-    <AppContext.Provider value={contextValue}>
-      {children}
-    </AppContext.Provider>
-  );
+  return <AppContext.Provider value={contextValue}>{children}</AppContext.Provider>;
 }

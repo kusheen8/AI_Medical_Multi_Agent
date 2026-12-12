@@ -270,11 +270,11 @@ de-identified telemetry only.
             msg.attach(MIMEText(html_body, "html", "utf-8"))
 
         if self._use_ssl:
-            with smtplib.SMTP_SSL(self._host, self._port, timeout=15) as server:
+            with smtplib.SMTP_SSL(self._host, self._port, timeout=10) as server:
                 server.login(self._user, self._app_password)
                 server.send_message(msg)
         else:
-            with smtplib.SMTP(self._host, self._port, timeout=15) as server:
+            with smtplib.SMTP(self._host, self._port, timeout=10) as server:
                 server.starttls()
                 server.login(self._user, self._app_password)
                 server.send_message(msg)

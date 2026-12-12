@@ -24,7 +24,7 @@ CRITICAL RULES:
 
 Output JSON Schema:
 {
-    "instructions": "Step-by-step reasoning instructions for the local analyzer",
+    "instructions": "Concise (<=100 words) step-by-step reasoning instructions for the local analyzer",
     "allowed_data_classes": ["list", "of", "data", "categories", "the", "analyzer", "may", "access"],
     "focus_areas": ["list", "of", "clinical", "areas", "to", "prioritize"],
     "risk_assessment_criteria": "Criteria for determining risk level",
@@ -68,7 +68,7 @@ CRITICAL RULES:
 
 Output JSON Schema:
 {
-    "instructions": "Step-by-step reasoning instructions for the local summarizer",
+    "instructions": "Concise (<=100 words) step-by-step reasoning instructions for the local summarizer",
     "allowed_data_classes": ["list", "of", "data", "categories", "the", "summarizer", "may", "access"],
     "temporal_focus": "What time periods to emphasize",
     "pattern_detection_criteria": "What patterns to look for in longitudinal data",
@@ -128,7 +128,7 @@ def format_history_summarization_prompt(context: dict) -> tuple[str, str]:
     Returns:
         Tuple of (system_prompt, user_prompt).
     """
-    date_range = context.get("date_range", {})
+    date_range = context.get("date_range") or {}
     date_range_str = f"{date_range.get('start', 'N/A')} to {date_range.get('end', 'N/A')}"
 
     user_prompt = HISTORY_SUMMARIZATION_USER_PROMPT.format(
@@ -155,7 +155,7 @@ CRITICAL RULES:
 
 Output JSON Schema:
 {
-    "instructions": "Step-by-step reasoning instructions for the local analyzer to review vitals",
+    "instructions": "Concise (<=100 words) step-by-step reasoning instructions for the local analyzer to review vitals",
     "allowed_data_classes": ["vitals", "history"],
     "focus_areas": ["list", "of", "vital", "signs", "to", "prioritize"],
     "trend_assessment_criteria": "Criteria for determining if a trend is concerning",

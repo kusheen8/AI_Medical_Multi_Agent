@@ -143,6 +143,40 @@ class AlertRepository(BaseRepository):
 
         return cast(dict[str, Any], result)
 
+    async def add_delivery_receipts(
+        self,
+        alert_id: str,
+        receipts_data: list[dict[str, Any]],
+        status: str | None = None,
+    ) -> dict[str, Any]:
+        """Atomically append multiple delivery receipts and optionally update status.
+
+        Avoids sequential per-channel round-trips when multi-channel dispatch
+        completes concurrently.
+        """
+        if not ObjectId.is_valid(alert_id):
+            raise NotFoundError(self.COLLECTION, alert_id)
+
+        now = datetime.now(timezone.utc)
+        set_fields: dict[str, Any] = {"updated_at": now}
+        if status is not None:
+            set_fields["status"] = status
+
+        update_doc: dict[str, Any] = {"$set": set_fields}
+        if receipts_data:
+            update_doc["$push"] = {"delivery_receipts": {"$each": receipts_data}}
+
+        result = await self._collection.find_one_and_update(
+            {"_id": ObjectId(alert_id)},
+            update_doc,
+            return_document=True,
+        )
+
+        if result is None:
+            raise NotFoundError(self.COLLECTION, alert_id)
+
+        return cast(dict[str, Any], result)
+
     async def find_failed(self, page: int = 1, page_size: int = 20) -> dict[str, Any]:
         """Find alerts that have failed or have undelivered channels.
 

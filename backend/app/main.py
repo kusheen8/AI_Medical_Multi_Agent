@@ -36,8 +36,10 @@ from app.api.v1.error_handlers import register_error_handlers
 from app.api.v1.routes_admin import router as admin_router
 from app.api.v1.routes_alerts import router as alerts_router
 from app.api.v1.routes_analysis import router as analysis_router
+from app.api.v1.routes_appointments import router as appointments_router
 from app.api.v1.routes_audit import router as audit_router
 from app.api.v1.routes_auth import router as auth_router
+from app.api.v1.routes_doctors import router as doctors_router
 from app.api.v1.routes_health import router as health_router
 from app.api.v1.routes_metrics import router as metrics_router
 from app.api.v1.routes_patients import router as patients_router
@@ -150,6 +152,15 @@ async def _create_indexes(db_client: AsyncMongoClient) -> None:
         vitals_col = db_client.get_collection("vitals")
         await vitals_col.create_index("patient_id")
         await vitals_col.create_index("created_at")
+
+        # Doctors & Appointments indexes
+        doctors_col = db_client.get_collection("doctors")
+        await doctors_col.create_index("name")
+        await doctors_col.create_index("specialty")
+
+        appointments_col = db_client.get_collection("appointments")
+        await appointments_col.create_index("patient_id")
+        await appointments_col.create_index("created_at")
 
         # Policy rules indexes (Phase 4)
         policy_col = db_client.get_collection("policy_rules")
@@ -433,6 +444,8 @@ def create_app() -> FastAPI:
     app.include_router(audit_router)
     app.include_router(analysis_router)
     app.include_router(vitals_router)
+    app.include_router(doctors_router)
+    app.include_router(appointments_router)
     # Phase 4 routers
     app.include_router(alerts_router)
     app.include_router(webhooks_router)

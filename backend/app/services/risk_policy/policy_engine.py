@@ -12,6 +12,7 @@ Supports three condition types:
 Dry-run mode allows testing rules without creating actual alerts.
 """
 
+import time
 from typing import Any
 
 import structlog
@@ -35,6 +36,20 @@ _RISK_ORDER: dict[str, int] = {
     RiskTier.CRITICAL.value: 3,
 }
 
+# Severity / action precedence used when consolidating overlapping triggers
+_SEVERITY_ORDER: dict[str, int] = {
+    "info": 0,
+    "warning": 1,
+    "error": 2,
+    "critical": 3,
+}
+_ACTION_ORDER: dict[PolicyAction, int] = {
+    PolicyAction.INFO: 0,
+    PolicyAction.ALERT: 1,
+    PolicyAction.ESCALATE: 2,
+}
+_CHANNEL_PRIORITY: tuple[str, ...] = ("sms", "email", "push")
+
 # Known emergency symptom patterns
 _EMERGENCY_PATTERNS: list[list[str]] = [
     ["chest pain", "shortness of breath"],
@@ -55,6 +70,7 @@ class PolicyEngine:
         _policy_repo: Repository for loading policy rules.
         _record_repo: Repository for querying patient record history.
         _global_dry_run: If True, all evaluations are dry-run only.
+        _rule_cache_ttl: Seconds to cache active policy rules in memory.
     """
 
     def __init__(
@@ -62,10 +78,94 @@ class PolicyEngine:
         policy_repo: PolicyRepository,
         record_repo: MedicalRecordRepository,
         global_dry_run: bool = False,
+        rule_cache_ttl: float = 30.0,
     ) -> None:
         self._policy_repo = policy_repo
         self._record_repo = record_repo
         self._global_dry_run = global_dry_run
+        self._rule_cache_ttl = rule_cache_ttl
+        self._cached_rules: list[dict[str, Any]] | None = None
+        self._cache_expires_at: float = 0.0
+
+    def invalidate_cache(self) -> None:
+        """Clear the cached active policy rules so the next evaluation reloads from DB."""
+        self._cached_rules = None
+        self._cache_expires_at = 0.0
+
+    async def _get_active_rules(self) -> list[dict[str, Any]]:
+        """Load active rules with a short TTL cache to avoid per-task DB queries."""
+        now = time.monotonic()
+        if (
+            self._rule_cache_ttl > 0
+            and self._cached_rules is not None
+            and now < self._cache_expires_at
+        ):
+            return self._cached_rules
+
+        rules = await self._policy_repo.get_active_rules()
+        if self._rule_cache_ttl > 0:
+            self._cached_rules = rules
+            self._cache_expires_at = now + self._rule_cache_ttl
+        return rules
+
+    @staticmethod
+    def consolidate_triggers(triggers: list[AlertTrigger]) -> list[AlertTrigger]:
+        """Consolidate multiple overlapping triggers from one event into a single alert.
+
+        Preserves non-dry-run triggers over dry-run-only triggers, picks the highest
+        severity and action, merges channels in priority order, and joins reasons.
+        """
+        if len(triggers) <= 1:
+            return list(triggers)
+
+        live_triggers = [t for t in triggers if not t.dry_run]
+        selected = live_triggers if live_triggers else triggers
+
+        if len(selected) == 1:
+            return [selected[0]]
+
+        primary = max(
+            selected,
+            key=lambda t: (
+                _SEVERITY_ORDER.get(t.severity, 0),
+                _ACTION_ORDER.get(t.action, 0),
+            ),
+        )
+
+        # Merge channels cleanly in canonical priority order without duplicates
+        seen_channels: set[str] = set()
+        merged_channels: list[str] = []
+        all_channels = [ch for t in selected for ch in t.channels]
+        for preferred in _CHANNEL_PRIORITY:
+            if preferred in all_channels and preferred not in seen_channels:
+                seen_channels.add(preferred)
+                merged_channels.append(preferred)
+        for ch in all_channels:
+            if ch not in seen_channels:
+                seen_channels.add(ch)
+                merged_channels.append(ch)
+
+        extra_rules = [t.rule_name for t in selected if t.rule_name != primary.rule_name]
+        rule_summary = (
+            f"{primary.rule_name} (+{len(extra_rules)}: {', '.join(extra_rules)})"
+            if extra_rules
+            else primary.rule_name
+        )
+        combined_reasons = " | ".join(
+            dict.fromkeys(t.reason for t in selected if t.reason)
+        )
+
+        return [
+            AlertTrigger(
+                rule_id=primary.rule_id,
+                rule_name=rule_summary,
+                action=primary.action,
+                severity=primary.severity,
+                channels=merged_channels,
+                reason=combined_reasons,
+                dry_run=primary.dry_run,
+            )
+        ]
 
     async def evaluate(
         self,
@@ -73,6 +173,7 @@ class PolicyEngine:
         risk_level: str,
         symptoms: str,
         analysis_result: dict[str, Any] | None = None,
+        consolidate: bool = False,
     ) -> list[AlertTrigger]:
         """Evaluate all active rules against the given analysis context.
 
@@ -81,20 +182,43 @@ class PolicyEngine:
             risk_level: Assessed risk level (low/medium/high/critical).
             symptoms: Original symptom text.
             analysis_result: Full analysis result dict (optional).
+            consolidate: When True, merge overlapping triggers into one alert.
 
         Returns:
             List of AlertTrigger objects for rules that matched.
         """
-        rules = await self._policy_repo.get_active_rules()
+        rules = await self._get_active_rules()
         if not rules:
             await logger.ainfo("policy_no_active_rules")
             return []
+
+        # Pre-fetch consecutive records once if any active rule needs history
+        consecutive_rules = [
+            r for r in rules if r.get("condition_type") == ConditionType.CONSECUTIVE_HIGH.value
+        ]
+        prefetched_records: list[dict[str, Any]] | None = None
+        if consecutive_rules:
+            max_count = max(
+                int((r.get("threshold_params") or {}).get("consecutive_count", 3))
+                for r in consecutive_rules
+            )
+            result = await self._record_repo.list_by_patient_id(
+                patient_id=patient_id,
+                page=1,
+                page_size=max_count + 2,
+            )
+            prefetched_records = result.get("items", [])
 
         triggers: list[AlertTrigger] = []
         for rule in rules:
             try:
                 trigger = await self._evaluate_rule(
-                    rule, patient_id, risk_level, symptoms, analysis_result
+                    rule,
+                    patient_id,
+                    risk_level,
+                    symptoms,
+                    analysis_result,
+                    prefetched_records=prefetched_records,
                 )
                 if trigger is not None:
                     triggers.append(trigger)
@@ -105,6 +229,9 @@ class PolicyEngine:
                     rule_name=rule.get("name", ""),
                     exc_info=True,
                 )
+
+        if consolidate and triggers:
+            triggers = self.consolidate_triggers(triggers)
 
         if triggers:
             await logger.ainfo(
@@ -124,6 +251,7 @@ class PolicyEngine:
         risk_level: str,
         symptoms: str,
         analysis_result: dict[str, Any] | None,
+        prefetched_records: list[dict[str, Any]] | None = None,
     ) -> AlertTrigger | None:
         """Evaluate a single policy rule.
 
@@ -139,7 +267,9 @@ class PolicyEngine:
         elif condition_type == ConditionType.EMERGENCY_PATTERN.value:
             matched, reason = self._evaluate_emergency_pattern(rule, symptoms)
         elif condition_type == ConditionType.CONSECUTIVE_HIGH.value:
-            matched, reason = await self._evaluate_consecutive(rule, patient_id)
+            matched, reason = await self._evaluate_consecutive(
+                rule, patient_id, prefetched_records=prefetched_records
+            )
         else:
             await logger.awarning(
                 "policy_unknown_condition_type",
@@ -215,13 +345,17 @@ class PolicyEngine:
         return False, ""
 
     async def _evaluate_consecutive(
-        self, rule: dict[str, Any], patient_id: str
+        self,
+        rule: dict[str, Any],
+        patient_id: str,
+        prefetched_records: list[dict[str, Any]] | None = None,
     ) -> tuple[bool, str]:
         """Check if patient has N consecutive high-risk records.
 
         Args:
             rule: The policy rule document.
             patient_id: The patient to check.
+            prefetched_records: Optional pre-fetched patient records shared across rules.
 
         Returns:
             Tuple of (matched, reason).
@@ -230,13 +364,16 @@ class PolicyEngine:
         required_count = params.get("consecutive_count", 3)
         check_level = params.get("check_level", "high")
 
-        # Fetch recent records (up to required_count + buffer)
-        result = await self._record_repo.list_by_patient_id(
-            patient_id=patient_id,
-            page=1,
-            page_size=required_count + 2,
-        )
-        records = result.get("items", [])
+        if prefetched_records is not None:
+            records = prefetched_records
+        else:
+            # Fetch recent records (up to required_count + buffer)
+            result = await self._record_repo.list_by_patient_id(
+                patient_id=patient_id,
+                page=1,
+                page_size=required_count + 2,
+            )
+            records = result.get("items", [])
 
         if len(records) < required_count:
             return False, ""
@@ -342,5 +479,6 @@ class PolicyEngine:
             await self._policy_repo.create(rule_data)
             seeded += 1
 
+        self.invalidate_cache()
         await logger.ainfo("policy_seed_complete", count=seeded)
         return seeded

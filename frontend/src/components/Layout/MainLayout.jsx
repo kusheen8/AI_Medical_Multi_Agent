@@ -1,10 +1,12 @@
 import React, { useContext } from "react";
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, Mic } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import SOSModal from "./SOSModal";
 import Dashboard from "../Views/Dashboard";
+import VoiceAssistantView from "../Views/VoiceAssistantView";
 import DoctorDashboard from "../Views/DoctorDashboard";
 import AdminDashboard from "../Views/AdminDashboard";
 import ChatArea from "../Views/ChatArea";
@@ -14,32 +16,77 @@ import Profile from "../Views/Profile";
 import AlertsPanel from "../Views/AlertsPanel";
 
 export default function MainLayout() {
-  const { isRTL, sidebarOpen, setSidebarOpen, userRole } = useContext(AppContext);
+  const { isRTL, sidebarOpen, setSidebarOpen, userRole, elderlyMode } =
+    useContext(AppContext);
   const location = useLocation();
+  const navigate = useNavigate();
 
-  let DashboardComponent = Dashboard;
-  if(userRole === "doctor") DashboardComponent = DoctorDashboard;
-  if(userRole === "admin") DashboardComponent = AdminDashboard;
+  let DashboardComponent = elderlyMode ? VoiceAssistantView : Dashboard;
+  if (userRole === "doctor") DashboardComponent = DoctorDashboard;
+  if (userRole === "admin") DashboardComponent = AdminDashboard;
 
   return (
-    <div dir={isRTL ? "rtl" : "ltr"} style={{
-      width: "100%", maxWidth: "100vw", overflowX: "hidden", fontFamily: "'DM Sans',sans-serif", background: "#F7FAF8", minHeight: "100vh", display: "flex", position: "relative"
-    }}>
+    <div
+      dir={isRTL ? "rtl" : "ltr"}
+      style={{
+        width: "100%",
+        maxWidth: "100vw",
+        overflowX: "hidden",
+        background: "var(--bg-canvas)",
+        minHeight: "100vh",
+        display: "flex",
+        position: "relative",
+      }}
+    >
       <SOSModal />
-      <Sidebar />
-      <div className={`overlay${sidebarOpen ? " open" : ""}`} onClick={() => setSidebarOpen(false)} />
+      {!elderlyMode && (
+        <>
+          <Sidebar />
+          <div
+            className={`overlay${sidebarOpen ? " open" : ""}`}
+            onClick={() => setSidebarOpen(false)}
+          />
+        </>
+      )}
 
-      <main className="main-content" style={{ flex: 1, width: "100%", overflow: "auto", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      <main
+        className="main-content"
+        style={{
+          flex: 1,
+          width: "100%",
+          overflow: "auto",
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
         <Header />
-        
-        <div style={{ padding: "22px 22px 48px", flex: 1 }}>
+
+        <div className="page-body">
+          {elderlyMode && location.pathname !== "/" && (
+            <div style={{ marginBottom: 16 }}>
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => navigate("/")}
+              >
+                <ArrowLeft size={15} />
+                <Mic size={15} />
+                Back to Voice Assistant
+              </button>
+            </div>
+          )}
+
           <Routes location={location}>
             <Route path="/" element={<DashboardComponent />} />
             {userRole === "patient" && <Route path="/chat" element={<ChatArea />} />}
-            {(userRole === "patient" || userRole === "admin") && <Route path="/doctors" element={<DoctorsList />} />}
-            {(userRole === "patient" || userRole === "doctor") && <Route path="/records" element={<RecordsArea />} />}
+            {(userRole === "patient" || userRole === "admin") && (
+              <Route path="/doctors" element={<DoctorsList />} />
+            )}
+            {(userRole === "patient" || userRole === "doctor") && (
+              <Route path="/records" element={<RecordsArea />} />
+            )}
             {userRole === "admin" && <Route path="/patients" element={<AdminDashboard />} />}
-            {/* Alerts route — all authenticated roles */}
             <Route path="/alerts" element={<AlertsPanel />} />
             <Route path="/profile" element={<Profile />} />
           </Routes>
