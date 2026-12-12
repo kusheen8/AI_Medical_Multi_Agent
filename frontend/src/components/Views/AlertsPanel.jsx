@@ -23,10 +23,55 @@ const SEVERITY_STYLES = {
 
 const STATUS_LABELS = {
   pending: { label: "Pending", bg: "#F1F5F3", color: "var(--text-secondary)" },
-  sent: { label: "Sent", bg: "var(--success-bg)", color: "var(--success)" },
+  sent: { label: "Sent", bg: "var(--info-bg)", color: "var(--info)" },
+  delivered: { label: "Delivered", bg: "var(--success-bg)", color: "var(--success)" },
   failed: { label: "Failed", bg: "var(--danger-bg)", color: "var(--danger)" },
-  acknowledged: { label: "Acknowledged", bg: "var(--info-bg)", color: "var(--info)" },
+  acknowledged: { label: "Acknowledged", bg: "var(--success-bg)", color: "var(--success)" },
 };
+
+function isAlertAcknowledged(alert) {
+  const status = String(alert?.status || "").toLowerCase();
+  return Boolean(alert?.acknowledged_by || alert?.acknowledged_at || status === "acknowledged");
+}
+
+function getAlertFilterCategory(alert) {
+  if (isAlertAcknowledged(alert)) return "acknowledged";
+  if (String(alert?.status || "").toLowerCase() === "failed") return "failed";
+  return "pending";
+}
+
+function deduplicateAlerts(items) {
+  const indexByKey = new Map();
+  const deduped = [];
+
+  for (const item of items) {
+    const triggerKey =
+      typeof item?.trigger === "string"
+        ? item.trigger.trim()
+        : JSON.stringify(item?.trigger || "");
+    let timeKey = "";
+    if (item?.created_at) {
+      const d = new Date(item.created_at);
+      timeKey = Number.isNaN(d.getTime())
+        ? String(item.created_at)
+        : String(Math.floor(d.getTime() / 1000));
+    }
+    const key = `${item?.patient_id || ""}|${String(item?.severity || "").toLowerCase()}|${triggerKey}|${timeKey}`;
+
+    if (indexByKey.has(key)) {
+      const existingIdx = indexByKey.get(key);
+      if (!isAlertAcknowledged(deduped[existingIdx]) && isAlertAcknowledged(item)) {
+        deduped[existingIdx] = item;
+      }
+      continue;
+    }
+
+    indexByKey.set(key, deduped.length);
+    deduped.push(item);
+  }
+
+  return deduped;
+}
 
 function formatTrigger(trigger) {
   if (!trigger) return "—";
@@ -65,7 +110,8 @@ export default function AlertsPanel() {
       } else {
         data = [];
       }
-      setAlerts(Array.isArray(data) ? data : data?.items || []);
+      const items = Array.isArray(data) ? data : data?.items || [];
+      setAlerts(deduplicateAlerts(items));
     } catch (err) {
       setError("Could not load alerts: " + err.message);
     } finally {
@@ -96,7 +142,8 @@ export default function AlertsPanel() {
     }
   };
 
-  const filtered = filter === "all" ? alerts : alerts.filter((a) => a.status === filter);
+  const filtered =
+    filter === "all" ? alerts : alerts.filter((a) => getAlertFilterCategory(a) === filter);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -129,7 +176,10 @@ export default function AlertsPanel() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {["all", "pending", "failed", "acknowledged"].map((f) => {
           const active = filter === f;
-          const count = f === "all" ? alerts.length : alerts.filter((a) => a.status === f).length;
+          const count =
+            f === "all"
+              ? alerts.length
+              : alerts.filter((a) => getAlertFilterCategory(a) === f).length;
           return (
             <button
               key={f}
@@ -199,9 +249,12 @@ export default function AlertsPanel() {
           {filtered.map((alert) => {
             const sev = SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.low;
             const SevIcon = sev.Icon;
-            const stat = STATUS_LABELS[alert.status] || STATUS_LABELS.pending;
             const isAcknowledging = acknowledging === alert.id;
-            const isAcknowledged = alert.status === "acknowledged";
+            const isAcknowledged = isAlertAcknowledged(alert);
+            const rawStatus = String(alert.status || "pending").toLowerCase();
+            const stat = isAcknowledged
+              ? STATUS_LABELS.acknowledged
+              : STATUS_LABELS[rawStatus] || STATUS_LABELS.pending;
 
             return (
               <div

@@ -7,7 +7,6 @@ import {
   HeartPulse,
   MessageSquare,
   Plus,
-  Siren,
   Thermometer,
   TrendingUp,
   Wind,
@@ -23,9 +22,8 @@ import {
   YAxis,
 } from "recharts";
 import { AppContext } from "../../context/AppContextDef";
-import { AGENT_KEYS, AGENT_COLORS, SYMPTOMS, COLORS } from "../../constants/theme";
+import { SYMPTOMS, COLORS } from "../../constants/theme";
 import { vitalsApi } from "../../services/apiService";
-import AgentIcon from "../Common/AgentIcon";
 import Modal from "../Common/Modal";
 
 function getVitalStatus(type, value, secondaryValue) {
@@ -59,12 +57,78 @@ function getVitalStatus(type, value, secondaryValue) {
   return { label: "Normal", bg: "var(--success-bg)", color: "var(--success)" };
 }
 
+function buildVitalChartData(vitalsHistory) {
+  const baseLabels = vitalsHistory.map((v) => {
+    const d = new Date(v.created_at);
+    if (Number.isNaN(d.getTime())) return String(v.created_at || "");
+    return d.toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  });
+
+  const hasMinuteDuplicates = new Set(baseLabels).size < baseLabels.length;
+  const secondLabels = vitalsHistory.map((v, idx) => {
+    if (!hasMinuteDuplicates) return baseLabels[idx];
+    const d = new Date(v.created_at);
+    if (Number.isNaN(d.getTime())) return baseLabels[idx];
+    return d.toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  });
+
+  const seenCounts = new Map();
+  return vitalsHistory.map((v, idx) => {
+    const rawLabel = secondLabels[idx] || `#${idx + 1}`;
+    const nextCount = (seenCounts.get(rawLabel) || 0) + 1;
+    seenCounts.set(rawLabel, nextCount);
+    const axisLabel = nextCount > 1 ? `${rawLabel} (${nextCount})` : rawLabel;
+    const d = new Date(v.created_at);
+    const fullTime = Number.isNaN(d.getTime())
+      ? rawLabel
+      : d.toLocaleString([], {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+
+    return {
+      axisLabel,
+      fullTime,
+      hr: v.heart_rate,
+      sys: v.blood_pressure_sys,
+      dia: v.blood_pressure_dia,
+    };
+  });
+}
+
+function parseAppointmentBadgeDate(dateStr) {
+  const raw = String(dateStr || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const d = new Date(`${raw}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      return [
+        d.toLocaleString("en-US", { month: "short" }),
+        String(d.getDate()).padStart(2, "0"),
+      ];
+    }
+  }
+  const [monthPart, dayPart] = (raw || "TBD").split(/\s+/);
+  return [monthPart, dayPart || "—"];
+}
+
 export default function Dashboard() {
   const {
     T,
-    setShowSOS,
     setActiveAgent,
-    agentStatus,
     selSymptoms,
     setSelSymptoms,
     userData,
@@ -145,12 +209,7 @@ export default function Dashboard() {
     }
   };
 
-  const chartData = vitalsHistory.map((v) => ({
-    time: new Date(v.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    hr: v.heart_rate,
-    sys: v.blood_pressure_sys,
-    dia: v.blood_pressure_dia,
-  }));
+  const chartData = buildVitalChartData(vitalsHistory);
 
   const lastReadingTime = liveVitals?.created_at
     ? new Date(liveVitals.created_at).toLocaleString([], {
@@ -333,18 +392,6 @@ export default function Dashboard() {
             <MessageSquare size={15} />
             {T.chatWithAI}
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowVitalsModal(true)}
-          >
-            <Plus size={15} />
-            Log Vitals
-          </button>
-          <button type="button" className="btn btn-danger-soft" onClick={() => setShowSOS(true)}>
-            <Siren size={15} />
-            SOS Alert
-          </button>
         </div>
       </div>
 
@@ -356,12 +403,12 @@ export default function Dashboard() {
           </h3>
           <button
             type="button"
-            className="btn btn-soft"
+            className="btn btn-secondary"
             onClick={() => setShowVitalsModal(true)}
-            style={{ padding: "6px 12px", fontSize: 12.5 }}
+            style={{ padding: "7px 12px", fontSize: 12.5 }}
           >
             <Plus size={14} />
-            Log Reading
+            Log Vitals
           </button>
         </div>
 
@@ -416,7 +463,7 @@ export default function Dashboard() {
       </section>
 
       {/* Vitals Trend Chart */}
-      <section className="card" style={{ padding: 20 }}>
+      <section className="card" style={{ padding: 20, minWidth: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
           <div>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
@@ -443,13 +490,29 @@ export default function Dashboard() {
         </div>
 
         {vitalsHistory.length > 1 ? (
-          <div style={{ height: 220, width: "100%" }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 6, right: 12, left: -16, bottom: 4 }}>
+          <div style={{ height: 250, width: "100%", minWidth: 0 }}>
+            <ResponsiveContainer
+              width="100%"
+              height="100%"
+              minWidth={0}
+              minHeight={180}
+              initialDimension={{ width: 520, height: 240 }}
+            >
+              <LineChart data={chartData} margin={{ top: 8, right: 12, left: -14, bottom: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E4ECE8" />
-                <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#526B60" }} />
+                <XAxis
+                  dataKey="axisLabel"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 10.5, fill: "#526B60" }}
+                  tickMargin={8}
+                  height={34}
+                  minTickGap={24}
+                  interval="preserveStartEnd"
+                />
                 <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#526B60" }} />
                 <Tooltip
+                  labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
                   contentStyle={{
                     borderRadius: 8,
                     border: "1px solid #DCE5E1",
@@ -457,7 +520,10 @@ export default function Dashboard() {
                     fontSize: 12,
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Legend
+                  verticalAlign="bottom"
+                  wrapperStyle={{ fontSize: 11.5, paddingTop: 12, lineHeight: "18px" }}
+                />
                 <Line
                   type="monotone"
                   dataKey="hr"
@@ -512,128 +578,57 @@ export default function Dashboard() {
         )}
       </section>
 
-      {/* Two-column lower grid: Symptom Intake + Specialist Quick Launch */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
-        {/* Symptom Intake */}
-        <section className="card" style={{ padding: 20 }}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>
-            {T.symptomTitle}
-          </h3>
-          <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 14 }}>
-            {T.symptomSub}
-          </p>
+      {/* Symptom Intake */}
+      <section className="card" style={{ padding: 20 }}>
+        <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)", marginBottom: 4 }}>
+          {T.symptomTitle}
+        </h3>
+        <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginBottom: 14 }}>
+          {T.symptomSub}
+        </p>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
-            {SYMPTOMS.map((s) => {
-              const selected = selSymptoms.includes(s);
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={selected}
-                  className={`chip-btn${selected ? " selected" : ""}`}
-                  onClick={() =>
-                    setSelSymptoms((p) =>
-                      p.includes(s) ? p.filter((x) => x !== s) : [...p, s]
-                    )
-                  }
-                >
-                  {s}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-              {selSymptoms.length > 0
-                ? `${selSymptoms.length} symptom${selSymptoms.length > 1 ? "s" : ""} selected`
-                : "Select one or more symptoms"}
-            </span>
-            {selSymptoms.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+          {SYMPTOMS.map((s) => {
+            const selected = selSymptoms.includes(s);
+            return (
               <button
+                key={s}
                 type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setActiveAgent("symptom");
-                  navigate("/chat");
-                }}
+                aria-pressed={selected}
+                className={`chip-btn${selected ? " selected" : ""}`}
+                onClick={() =>
+                  setSelSymptoms((p) =>
+                    p.includes(s) ? p.filter((x) => x !== s) : [...p, s]
+                  )
+                }
               >
-                {T.analyzeBtn}
-                <ArrowRight size={14} />
+                {s}
               </button>
-            )}
-          </div>
-        </section>
+            );
+          })}
+        </div>
 
-        {/* Care Specialists Directory Strip */}
-        <section className="card" style={{ padding: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>
-              {T.agentsTitle}
-            </h3>
-            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Select specialist</span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-            {AGENT_KEYS.map((key) => {
-              const ag = T.agents[key];
-              const st = agentStatus[key];
-              const color = AGENT_COLORS[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className="interactive-card"
-                  onClick={() => {
-                    setActiveAgent(key);
-                    navigate("/chat");
-                  }}
-                  style={{
-                    padding: "11px 12px",
-                    textAlign: "left",
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 8,
-                      background: `${color}15`,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <AgentIcon agentKey={key} size={16} color={color} />
-                  </div>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        color: "var(--text-primary)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {ag.name}
-                    </div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                      {st === "processing" ? "Processing..." : ag.role}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            {selSymptoms.length > 0
+              ? `${selSymptoms.length} symptom${selSymptoms.length > 1 ? "s" : ""} selected`
+              : "Select one or more symptoms"}
+          </span>
+          {selSymptoms.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setActiveAgent("symptom");
+                navigate("/chat");
+              }}
+            >
+              {T.analyzeBtn}
+              <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* Upcoming Appointments */}
       <section>
@@ -654,7 +649,7 @@ export default function Dashboard() {
 
         <div className="card" style={{ overflow: "hidden" }}>
           {appointments.map((a, i, arr) => {
-            const [monthPart, dayPart] = (a.date || "Apr 14").split(" ");
+            const [monthPart, dayPart] = parseAppointmentBadgeDate(a.date);
             return (
               <div
                 key={`${a.doctor}-${a.date}-${i}`}
@@ -684,10 +679,10 @@ export default function Dashboard() {
                     {monthPart}
                   </span>
                   <span className="tabular-nums" style={{ fontSize: 15, fontWeight: 700, color: COLORS.P }}>
-                    {dayPart || "—"}
+                    {dayPart}
                   </span>
                 </div>
-                <div style={{ flex: 1, minWidth: 180 }}>
+                <div style={{ flex: 1, minWidth: 160 }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
                     {a.doctor}
                   </div>
@@ -698,6 +693,9 @@ export default function Dashboard() {
                 <span
                   className="badge"
                   style={{
+                    marginLeft: "auto",
+                    minWidth: 78,
+                    justifyContent: "center",
                     background: a.type === "Video" ? "var(--info-bg)" : COLORS.PL,
                     color: a.type === "Video" ? "var(--info)" : COLORS.P,
                   }}

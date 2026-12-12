@@ -9,7 +9,6 @@ import {
   Pill,
   RotateCcw,
   Send,
-  Siren,
   Square,
   Volume2,
   VolumeX,
@@ -373,11 +372,11 @@ export default function VoiceAssistantView() {
             : "Tap Speak and tell me how I can help"}
         </h2>
         <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 20 }}>
-          Ask about symptoms, hear your vitals or medications, log readings by voice, or say &ldquo;Emergency SOS&rdquo;.
+          Ask about symptoms, hear your vitals or medications, log readings by voice, or say &ldquo;Emergency SOS&rdquo; (or use Emergency SOS in the top bar).
         </p>
 
         {/* Primary Speak / Stop Button */}
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 16 }}>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", marginBottom: 16 }}>
           <button
             type="button"
             onClick={toggleListening}
@@ -406,21 +405,6 @@ export default function VoiceAssistantView() {
             <span style={{ fontSize: 13, fontWeight: 700 }}>
               {listening ? "Stop" : "Speak"}
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleInstantSOS}
-            className="btn btn-danger sos-pulse"
-            style={{
-              padding: "14px 20px",
-              borderRadius: 12,
-              fontSize: 14,
-              fontWeight: 700,
-            }}
-          >
-            <Siren size={18} />
-            Instant Emergency SOS
           </button>
         </div>
 
@@ -487,6 +471,7 @@ export default function VoiceAssistantView() {
           <button
             type="button"
             className="btn btn-secondary"
+            aria-pressed={muted}
             onClick={() => {
               if (speaking) {
                 stopSpeaking();
@@ -622,6 +607,7 @@ export default function VoiceAssistantView() {
           <input
             aria-label="Type a question or voice command"
             className="field-input"
+            style={{ minWidth: 0 }}
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
             placeholder="Or type here (e.g., 'Log heart rate 76, BP 126 over 80', 'Read my vitals')..."
@@ -630,7 +616,7 @@ export default function VoiceAssistantView() {
             type="submit"
             disabled={!textInput.trim() || processing}
             className="btn btn-primary"
-            style={{ padding: "0 16px" }}
+            style={{ padding: "0 16px", flexShrink: 0 }}
           >
             <Send size={15} />
             Send

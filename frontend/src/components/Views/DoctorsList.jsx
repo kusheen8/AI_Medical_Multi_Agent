@@ -1,16 +1,52 @@
 import React, { useContext, useState } from "react";
-import { Calendar, Clock, MessageSquare, Search, Star, CheckCircle2 } from "lucide-react";
+import { Calendar, Clock, MapPin, MessageSquare, Search, Star, CheckCircle2, Video } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
 import Modal from "../Common/Modal";
 
+function getLocalIsoDate(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatBookingDateLabel(isoDate) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || ""))) {
+    const d = new Date(`${isoDate}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+    }
+  }
+  return String(isoDate || "");
+}
+
+const FORMAT_BADGES = {
+  Video: {
+    label: "Video",
+    bg: "var(--info-bg)",
+    color: "var(--info)",
+    Icon: Video,
+  },
+  "In-person": {
+    label: "In-person",
+    bg: COLORS.PL,
+    color: COLORS.P,
+    Icon: MapPin,
+  },
+};
+
 export default function DoctorsList() {
   const { T, localDoctors, addAppointment, notify } = useContext(AppContext);
+  const todayIso = getLocalIsoDate(0);
+  const defaultDateIso = getLocalIsoDate(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [specialty, setSpecialty] = useState("ALL");
   const [bookingDoc, setBookingDoc] = useState(null);
   const [bookingForm, setBookingForm] = useState({
-    date: "Apr 24",
+    date: defaultDateIso,
     time: "11:00 AM",
     type: "Video",
   });
@@ -27,20 +63,34 @@ export default function DoctorsList() {
     return matchesSearch && matchesSpecialty;
   });
 
+  const openBookingModal = (doc) => {
+    setBookingForm({
+      date: getLocalIsoDate(1),
+      time: "11:00 AM",
+      type: "Video",
+    });
+    setBookingDoc(doc);
+  };
+
   const handleConfirmBooking = async (e) => {
     e.preventDefault();
-    if (!bookingDoc) return;
+    if (!bookingDoc || !bookingForm.date) return;
+    if (bookingForm.date < todayIso) {
+      notify("Please select today or an upcoming date.", "error");
+      return;
+    }
+    const formattedDate = formatBookingDateLabel(bookingForm.date);
     try {
       await addAppointment({
         doctorId: bookingDoc.dbId || null,
-        date: bookingForm.date,
+        date: formattedDate,
         time: bookingForm.time,
         doctor: bookingDoc.name,
         spec: bookingDoc.spec,
         type: bookingForm.type,
       });
       notify(
-        `Appointment scheduled with ${bookingDoc.name} (${bookingForm.date}, ${bookingForm.time}).`,
+        `Appointment scheduled with ${bookingDoc.name} (${formattedDate}, ${bookingForm.time}).`,
         "success"
       );
       setBookingDoc(null);
@@ -70,17 +120,15 @@ export default function DoctorsList() {
         <form onSubmit={handleConfirmBooking} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div>
             <label className="field-label" htmlFor="appt-date">Preferred Date</label>
-            <select
+            <input
               id="appt-date"
-              className="field-input"
+              type="date"
+              min={todayIso}
+              required
+              className="field-input tabular-nums"
               value={bookingForm.date}
               onChange={(e) => setBookingForm({ ...bookingForm, date: e.target.value })}
-            >
-              <option value="Apr 24">Apr 24</option>
-              <option value="Apr 25">Apr 25</option>
-              <option value="Apr 28">Apr 28</option>
-              <option value="May 02">May 02</option>
-            </select>
+            />
           </div>
           <div>
             <label className="field-label" htmlFor="appt-time">Time Slot</label>
@@ -97,16 +145,36 @@ export default function DoctorsList() {
             </select>
           </div>
           <div>
-            <label className="field-label" htmlFor="appt-type">Consultation Format</label>
-            <select
-              id="appt-type"
-              className="field-input"
-              value={bookingForm.type}
-              onChange={(e) => setBookingForm({ ...bookingForm, type: e.target.value })}
+            <span className="field-label" id="appt-type-label">Consultation Format</span>
+            <div
+              role="radiogroup"
+              aria-labelledby="appt-type-label"
+              style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}
             >
-              <option value="Video">Video Consultation</option>
-              <option value="In-person">In-person Clinic Visit</option>
-            </select>
+              {Object.entries(FORMAT_BADGES).map(([value, meta]) => {
+                const selected = bookingForm.type === value;
+                const FormatIcon = meta.Icon;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setBookingForm({ ...bookingForm, type: value })}
+                    className="btn"
+                    style={{
+                      justifyContent: "center",
+                      background: selected ? meta.bg : "var(--bg-surface)",
+                      color: selected ? meta.color : "var(--text-secondary)",
+                      borderColor: selected ? meta.color : "var(--border-strong)",
+                    }}
+                  >
+                    <FormatIcon size={14} />
+                    {meta.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
             <button type="button" className="btn btn-secondary" onClick={() => setBookingDoc(null)}>
@@ -222,7 +290,7 @@ export default function DoctorsList() {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600 }}>
                     <Star size={14} fill="#D97706" color="#D97706" />
                     <span className="tabular-nums">{d.rating}</span>
@@ -230,6 +298,7 @@ export default function DoctorsList() {
                   <span
                     className="badge"
                     style={{
+                      marginLeft: "auto",
                       background: isAvailableNow ? "var(--success-bg)" : COLORS.PL,
                       color: isAvailableNow ? "var(--success)" : COLORS.P,
                     }}
@@ -237,6 +306,22 @@ export default function DoctorsList() {
                     {isAvailableNow ? <CheckCircle2 size={12} /> : <Clock size={12} />}
                     {isAvailableNow ? T.availNow : d.avail}
                   </span>
+                </div>
+
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  {Object.values(FORMAT_BADGES).map((meta) => {
+                    const FormatIcon = meta.Icon;
+                    return (
+                      <span
+                        key={meta.label}
+                        className="badge"
+                        style={{ background: meta.bg, color: meta.color }}
+                      >
+                        <FormatIcon size={11} />
+                        {meta.label}
+                      </span>
+                    );
+                  })}
                 </div>
 
                 <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
@@ -253,7 +338,7 @@ export default function DoctorsList() {
                     type="button"
                     className="btn btn-primary"
                     style={{ flex: 1 }}
-                    onClick={() => setBookingDoc(d)}
+                    onClick={() => openBookingModal(d)}
                   >
                     <Calendar size={14} />
                     {T.book}
