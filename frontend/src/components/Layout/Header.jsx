@@ -54,6 +54,11 @@ export default function Header() {
   const dateOptions = { weekday: "short", year: "numeric", month: "short", day: "numeric" };
   const todayStr = new Date().toLocaleDateString(lang === "en" ? "en-US" : lang, dateOptions);
 
+  const normalizedPath =
+    location.pathname.length > 1
+      ? location.pathname.replace(/\/+$/, "")
+      : location.pathname;
+
   const routeTitles = {
     "/":
       userRole === "admin"
@@ -63,14 +68,21 @@ export default function Header() {
         : elderlyMode
         ? "Voice Care Assistant"
         : T.nav.dashboard,
-    "/chat": T.nav.chat,
-    "/doctors": userRole === "admin" ? "Manage Clinicians" : T.nav.doctors,
-    "/patients": "Manage Patients",
-    "/records": userRole === "doctor" ? "Patient Case Files" : T.nav.records,
     "/alerts": T.nav.alerts || "Alert Center",
     "/profile": "Profile & Settings",
   };
-  const title = routeTitles[location.pathname] || "Profile & Settings";
+  if (userRole === "patient") {
+    routeTitles["/chat"] = T.nav.chat;
+    routeTitles["/doctors"] = T.nav.doctors;
+    routeTitles["/records"] = T.nav.records;
+  } else if (userRole === "doctor") {
+    routeTitles["/records"] = "Patient Case Files";
+  } else if (userRole === "admin") {
+    routeTitles["/doctors"] = "Manage Clinicians";
+    routeTitles["/patients"] = "Manage Patients";
+  }
+
+  const title = routeTitles[normalizedPath] || "Page Not Found";
 
   const initials = (userData?.name || "U")
     .split(" ")
@@ -96,20 +108,22 @@ export default function Header() {
         gap: 12,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+      <div className="app-header-left" style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
         {!elderlyMode && (
           <button
             type="button"
             className="menu-toggle btn btn-secondary"
             aria-label={sidebarOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={sidebarOpen}
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            style={{ width: 36, height: 36, padding: 0 }}
+            style={{ width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, flexShrink: 0 }}
           >
             <Menu size={18} />
           </button>
         )}
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <h1
+            className="app-header-title"
             style={{
               fontWeight: 700,
               fontSize: 18,
@@ -128,17 +142,18 @@ export default function Header() {
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div className="app-header-actions" style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         {userRole === "patient" && (
           <>
             <button
               type="button"
-              className={`btn ${elderlyMode ? "btn-secondary" : "btn-soft"}`}
+              className={`btn ${elderlyMode ? "btn-secondary" : "btn-soft"} header-voice-btn`}
               onClick={() => {
                 const next = !elderlyMode;
                 setElderlyMode(next);
                 if (next) navigate("/");
               }}
+              aria-label={elderlyMode ? "Switch to standard portal view" : "Switch to Elderly Voice Mode"}
               title={elderlyMode ? "Switch to standard portal view" : "Switch to Elderly Voice Mode"}
               style={{ padding: "8px 12px" }}
             >
@@ -150,7 +165,7 @@ export default function Header() {
 
             <button
               type="button"
-              className="btn btn-danger sos-pulse"
+              className="btn btn-danger sos-pulse header-sos-btn"
               onClick={() => setShowSOS(true)}
               aria-label="Open Emergency SOS"
               style={{ borderRadius: 999, padding: "8px 14px" }}
@@ -164,7 +179,8 @@ export default function Header() {
         <div ref={langRef} style={{ position: "relative" }}>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary header-lang-btn"
+            aria-label={`Change language (${LANGS[lang].label})`}
             aria-expanded={langOpen}
             aria-haspopup="menu"
             onClick={() => setLangOpen((o) => !o)}
@@ -174,7 +190,7 @@ export default function Header() {
             <span className="tabular-nums" style={{ fontSize: 12 }}>
               {LANGS[lang].short}
             </span>
-            <ChevronDown size={13} color="var(--text-muted)" />
+            <ChevronDown className="header-lang-chevron" size={13} color="var(--text-muted)" />
           </button>
 
           {langOpen && (
@@ -217,32 +233,48 @@ export default function Header() {
 
         <button
           type="button"
+          className="header-avatar-btn"
           onClick={() => navigate("/profile")}
           aria-label="Open profile and settings"
           title={userData?.name || "Profile"}
           style={{
-            width: 34,
-            height: 34,
-            background: COLORS.P,
+            width: 44,
+            height: 44,
+            minWidth: 44,
+            minHeight: 44,
+            padding: 0,
+            background: "transparent",
             borderRadius: "50%",
             border: "none",
-            display: "flex",
+            display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            color: "#FFFFFF",
-            fontSize: 12,
-            fontWeight: 600,
             cursor: "pointer",
             flexShrink: 0,
           }}
         >
-          {initials}
+          <span
+            style={{
+              width: 34,
+              height: 34,
+              background: COLORS.P,
+              borderRadius: "50%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#FFFFFF",
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            {initials}
+          </span>
         </button>
 
         {elderlyMode && (
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary header-logout-btn"
             aria-label="Sign out"
             onClick={async () => {
               await logoutUser();

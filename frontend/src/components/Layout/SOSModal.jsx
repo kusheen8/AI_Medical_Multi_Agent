@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Mail, MapPin, Phone, Send, Siren, ShieldAlert } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import Modal from "../Common/Modal";
@@ -24,6 +24,17 @@ export default function SOSModal() {
 
   const [draftEmail, setDraftEmail] = useState(null);
   const inputEmail = draftEmail ?? (caregiverEmail || userData?.email || "caregiver@hospital.org");
+  const cancelCountdownBtnRef = useRef(null);
+  const doneBtnRef = useRef(null);
+
+  useEffect(() => {
+    if (!showSOS) return;
+    if (sosSent && doneBtnRef.current) {
+      doneBtnRef.current.focus();
+    } else if (sosActivated && !sosSent && !sosLoading && cancelCountdownBtnRef.current) {
+      cancelCountdownBtnRef.current.focus();
+    }
+  }, [showSOS, sosActivated, sosSent, sosLoading]);
 
   const handleClose = () => {
     if (sosLoading) return;
@@ -191,6 +202,7 @@ export default function SOSModal() {
                   Send Immediately
                 </button>
                 <button
+                  ref={cancelCountdownBtnRef}
                   type="button"
                   onClick={handleClose}
                   className="btn btn-secondary"
@@ -292,7 +304,7 @@ export default function SOSModal() {
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 16 }}>
+          <div className="sos-actions-grid">
             <a href="tel:108" className="btn btn-danger-soft" style={{ padding: "9px 8px", fontSize: 12 }}>
               <Phone size={13} />
               108 Ambulance
@@ -314,6 +326,7 @@ export default function SOSModal() {
           </div>
 
           <button
+            ref={doneBtnRef}
             type="button"
             onClick={handleClose}
             className="btn btn-primary"

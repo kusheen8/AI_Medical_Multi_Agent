@@ -1,8 +1,27 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+function getFocusableElements(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
+    if (el.getAttribute("aria-hidden") === "true" || el.closest("[hidden]")) return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  });
+}
 
 export default function Modal({
   open,
+  isOpen,
   onClose,
   title,
   subtitle,
@@ -10,22 +29,77 @@ export default function Modal({
   borderColor,
   children,
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  const visible = open ?? isOpen ?? false;
+  const titleId = useId();
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
 
-  if (!open) return null;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    const triggerEl =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    previousFocusRef.current = triggerEl;
+
+    const dialogEl = dialogRef.current;
+    if (dialogEl && !dialogEl.contains(document.activeElement)) {
+      const focusables = getFocusableElements(dialogEl);
+      const target = focusables[0] || dialogEl;
+      target.focus();
+    }
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onCloseRef.current?.();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusables = getFocusableElements(dialogRef.current);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+
+        if (!dialogRef.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
+        if (e.shiftKey && (active === first || active === dialogRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected && typeof prev.focus === "function") {
+        prev.focus();
+      }
+    };
+  }, [visible]);
+
+  if (!visible) return null;
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title || "Dialog"}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
@@ -42,6 +116,12 @@ export default function Modal({
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : "Dialog"}
+        tabIndex={-1}
         className="modal-box"
         style={{
           background: "var(--bg-surface)",
@@ -55,13 +135,14 @@ export default function Modal({
           boxShadow: "var(--shadow-lg)",
           position: "relative",
           animation: "fadeUp 0.18s ease-out",
+          outline: "none",
         }}
       >
         {(title || onClose) && (
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
             <div>
               {title && (
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: "var(--text-primary)", lineHeight: 1.3 }}>
+                <h3 id={titleId} style={{ fontSize: 18, fontWeight: 700, color: "var(--text-primary)", lineHeight: 1.3 }}>
                   {title}
                 </h3>
               )}
@@ -76,8 +157,7 @@ export default function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="btn btn-ghost"
-                style={{ padding: 6, borderRadius: 8, flexShrink: 0 }}
+                className="btn btn-ghost modal-close-btn"
               >
                 <X size={18} />
               </button>

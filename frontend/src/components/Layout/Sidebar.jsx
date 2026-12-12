@@ -1,8 +1,10 @@
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   Bell,
+  ChevronDown,
+  ChevronRight,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -10,6 +12,7 @@ import {
   Settings,
   Stethoscope,
   Users,
+  X,
 } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { AGENT_KEYS, AGENT_COLORS, COLORS } from "../../constants/theme";
@@ -40,6 +43,16 @@ export default function Sidebar() {
   } = useContext(AppContext);
   const location = useLocation();
   const navigate = useNavigate();
+  const [specialistsOpen, setSpecialistsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen, setSidebarOpen]);
 
   const routeMapPatient = {
     dashboard: "/",
@@ -84,9 +97,14 @@ export default function Sidebar() {
     };
   }
 
+  const normalizedPath =
+    location.pathname.length > 1
+      ? location.pathname.replace(/\/+$/, "")
+      : location.pathname;
+
   const currentTab =
-    Object.keys(currentRouteMap).find((key) => currentRouteMap[key] === location.pathname) ||
-    "profile";
+    Object.keys(currentRouteMap).find((key) => currentRouteMap[key] === normalizedPath) ||
+    null;
 
   const initials = (userData?.name || "U")
     .split(" ")
@@ -119,8 +137,8 @@ export default function Sidebar() {
       }}
     >
       {/* Brand */}
-      <div style={{ padding: "18px 16px", borderBottom: "1px solid var(--border-default)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ padding: "14px 12px 14px 16px", borderBottom: "1px solid var(--border-default)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <div
             style={{
               width: 34,
@@ -148,6 +166,14 @@ export default function Sidebar() {
             </div>
           </div>
         </div>
+        <button
+          type="button"
+          className="sidebar-close-btn btn btn-ghost"
+          aria-label="Close navigation"
+          onClick={() => setSidebarOpen(false)}
+        >
+          <X size={20} />
+        </button>
       </div>
 
       {/* Navigation */}
@@ -174,93 +200,109 @@ export default function Sidebar() {
         </div>
 
         {userRole === "patient" && (
-          <div style={{ marginTop: 18 }}>
-            <div
+          <div style={{ marginTop: 14 }}>
+            <button
+              type="button"
+              aria-expanded={specialistsOpen}
+              onClick={() => setSpecialistsOpen((open) => !open)}
+              className="btn-ghost"
               style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                padding: "8px 10px",
+                minHeight: 40,
+                border: "none",
+                borderRadius: "var(--radius-sm)",
+                cursor: "pointer",
                 fontSize: 10.5,
                 fontWeight: 700,
                 letterSpacing: "0.06em",
                 color: "var(--text-muted)",
                 textTransform: "uppercase",
-                padding: "0 10px 8px",
               }}
             >
-              {T.agentsTitle}
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {AGENT_KEYS.map((key) => {
-                const ag = T.agents[key];
-                const isAct = activeAgent === key && location.pathname === "/chat";
-                const st = agentStatus[key];
-                const color = AGENT_COLORS[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="agent-nav-item"
-                    onClick={() => {
-                      setActiveAgent(key);
-                      navigate("/chat");
-                      setSidebarOpen(false);
-                    }}
-                    style={{
-                      background: isAct ? `${color}12` : undefined,
-                      borderColor: isAct ? `${color}40` : undefined,
-                    }}
-                  >
-                    <div
+              <span>{T.agentsTitle} ({AGENT_KEYS.length})</span>
+              {specialistsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+            {specialistsOpen && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 4 }}>
+                {AGENT_KEYS.map((key) => {
+                  const ag = T.agents[key];
+                  const isAct = activeAgent === key && location.pathname === "/chat";
+                  const st = agentStatus[key];
+                  const color = AGENT_COLORS[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className="agent-nav-item"
+                      onClick={() => {
+                        setActiveAgent(key);
+                        navigate("/chat");
+                        setSidebarOpen(false);
+                      }}
                       style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 7,
-                        background: `${color}15`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
+                        background: isAct ? `${color}12` : undefined,
+                        borderColor: isAct ? `${color}40` : undefined,
                       }}
                     >
-                      <AgentIcon agentKey={key} size={15} color={color} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
                       <div
                         style={{
-                          fontSize: 12.5,
-                          fontWeight: isAct ? 600 : 500,
-                          color: "var(--text-primary)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
+                          width: 28,
+                          height: 28,
+                          borderRadius: 7,
+                          background: `${color}15`,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
                         }}
                       >
-                        {ag.name}
+                        <AgentIcon agentKey={key} size={15} color={color} />
                       </div>
-                      <div
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: isAct ? 600 : 500,
+                            color: "var(--text-primary)",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {ag.name}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: "var(--text-muted)",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {ag.role}
+                        </div>
+                      </div>
+                      <span
+                        title={st === "processing" ? "Processing" : "Ready"}
                         style={{
-                          fontSize: 11,
-                          color: "var(--text-muted)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
+                          width: 6,
+                          height: 6,
+                          borderRadius: "50%",
+                          background: st === "processing" ? "#D97706" : color,
+                          flexShrink: 0,
                         }}
-                      >
-                        {ag.role}
-                      </div>
-                    </div>
-                    <span
-                      title={st === "processing" ? "Processing" : "Ready"}
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: "50%",
-                        background: st === "processing" ? "#D97706" : color,
-                        flexShrink: 0,
-                      }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </nav>
@@ -307,23 +349,38 @@ export default function Sidebar() {
               setSidebarOpen(false);
             }}
             style={{
-              width: 34,
-              height: 34,
+              width: 44,
+              height: 44,
+              minWidth: 44,
+              minHeight: 44,
+              padding: 0,
               borderRadius: "50%",
               border: "none",
-              background: COLORS.PM,
+              background: "transparent",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#FFFFFF",
-              fontSize: 12,
-              fontWeight: 600,
               cursor: "pointer",
               flexShrink: 0,
             }}
             aria-label="Open profile"
           >
-            {initials}
+            <span
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: "50%",
+                background: COLORS.PM,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#FFFFFF",
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              {initials}
+            </span>
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div
