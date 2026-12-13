@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
+import { LANGS } from "../../constants/i18n";
 import { COLORS } from "../../constants/theme";
 import { analysisApi, vitalsApi } from "../../services/apiService";
 import { getGroqResponse } from "../../services/groqService";
@@ -40,23 +41,27 @@ export default function VoiceAssistantView() {
     messagesByAgent,
     appendChatMessage,
     clearChatSession,
+    lang = "en",
+    T,
   } = useContext(AppContext);
   const navigate = useNavigate();
+  const vt = T?.voice || LANGS.en.t.voice;
 
   const messages = useMemo(() => {
     const persisted = messagesByAgent?.voice || [];
+    const firstName = userData?.name?.split(" ")[0] || vt.greetingFallbackName;
     return [
       {
         clientId: "voice-greeting",
         role: "assistant",
-        text: `Hello ${userData?.name?.split(" ")[0] || "there"}. I am your voice care assistant. Tap **Speak** to tell me how you feel, ask about your medicines, log vitals, or trigger an emergency alert.`,
+        text: `${vt.greetingPrefix} ${firstName}. ${vt.greetingBody}`,
       },
       ...persisted.map((m) => ({
         ...m,
         role: m.role === "user" ? "user" : "assistant",
       })),
     ];
-  }, [messagesByAgent, userData?.name]);
+  }, [messagesByAgent, userData?.name, vt]);
   const [listening, setListening] = useState(false);
   const [interimText, setInterimText] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -86,23 +91,22 @@ export default function VoiceAssistantView() {
     (text) => {
       appendChatMessage("voice", { role: "ai", text });
       speakText(text, {
+        lang,
         rate: 0.9,
         muted,
         onStart: () => setSpeaking(true),
         onEnd: () => setSpeaking(false),
       });
     },
-    [muted, appendChatMessage]
+    [lang, muted, appendChatMessage]
   );
 
   const handleInstantSOS = useCallback(async () => {
     setSosActivated(true);
     setShowSOS(true);
-    replyAndSpeak(
-      "Emergency alert triggered immediately. Notifying your caregiver now."
-    );
+    replyAndSpeak(vt.sosTriggered);
     await sendSOSAlert();
-  }, [setSosActivated, setShowSOS, sendSOSAlert, replyAndSpeak]);
+  }, [setSosActivated, setShowSOS, sendSOSAlert, replyAndSpeak, vt]);
 
   const processUserQuery = useCallback(
     async (rawText) => {
@@ -111,7 +115,7 @@ export default function VoiceAssistantView() {
 
       appendChatMessage("voice", { role: "user", text });
       setProcessing(true);
-      setStatusLabel("Understanding your request...");
+      setStatusLabel(vt.understanding);
 
       try {
         const intent = classifyVoiceIntent(text);
@@ -124,7 +128,7 @@ export default function VoiceAssistantView() {
         }
 
         if (intent.type === "exit_elderly_mode") {
-          replyAndSpeak("Switching to the standard view now.");
+          replyAndSpeak(vt.switchingStandard);
           setElderlyMode(false);
           setProcessing(false);
           setStatusLabel("");
@@ -132,7 +136,7 @@ export default function VoiceAssistantView() {
         }
 
         if (intent.type === "navigate") {
-          replyAndSpeak(`Opening ${intent.label}.`);
+          replyAndSpeak(`${vt.openingPage} ${intent.label}.`);
           setProcessing(false);
           setStatusLabel("");
           navigate(intent.path);
@@ -142,9 +146,7 @@ export default function VoiceAssistantView() {
         if (intent.type === "log_vitals") {
           const v = intent.vitals;
           if (v.foundCount === 0) {
-            replyAndSpeak(
-              "Please tell me the numbers you want to log. For example, say: Log heart rate 76, blood pressure 128 over 82, SpO2 98."
-            );
+            replyAndSpeak(vt.askVitalsNumbers);
             return;
           }
 
@@ -157,49 +159,45 @@ export default function VoiceAssistantView() {
           };
 
           if (backendOnline && patientId) {
-            setStatusLabel("Saving your vitals...");
+            setStatusLabel(vt.savingVitals);
             await vitalsApi.create({ patient_id: patientId, ...payload });
           }
 
           const parts = [];
-          if (v.heart_rate !== null) parts.push(`heart rate ${v.heart_rate} beats per minute`);
+          if (v.heart_rate !== null) parts.push(`heart rate ${v.heart_rate} bpm`);
           if (v.blood_pressure_sys !== null) {
-            parts.push(`blood pressure ${v.blood_pressure_sys} over ${v.blood_pressure_dia}`);
+            parts.push(`BP ${v.blood_pressure_sys}/${v.blood_pressure_dia}`);
           }
-          if (v.spo2 !== null) parts.push(`oxygen saturation ${v.spo2} percent`);
-          if (v.temperature !== null) parts.push(`temperature ${v.temperature} degrees`);
+          if (v.spo2 !== null) parts.push(`SpO2 ${v.spo2}%`);
+          if (v.temperature !== null) parts.push(`temp ${v.temperature}°F`);
 
-          replyAndSpeak(`Saved your vitals: ${parts.join(", ")}.`);
-          notify("Vitals saved from voice input.", "success");
+          replyAndSpeak(`${vt.savedVitalsPrefix} ${parts.join(", ")}.`);
+          notify(vt.vitalsToast, "success");
           return;
         }
 
         if (intent.type === "read_vitals") {
           if (backendOnline && patientId) {
-            setStatusLabel("Fetching your latest vitals...");
+            setStatusLabel(vt.fetchingVitals);
             const res = await vitalsApi.listByPatient(patientId, 1, 1);
             const latest = res?.items?.[0];
             if (latest) {
               replyAndSpeak(
-                `Your latest vitals are: heart rate ${latest.heart_rate} beats per minute, blood pressure ${latest.blood_pressure_sys} over ${latest.blood_pressure_dia}, oxygen saturation ${latest.spo2} percent, and temperature ${latest.temperature} degrees Fahrenheit.`
+                `HR ${latest.heart_rate} bpm, BP ${latest.blood_pressure_sys}/${latest.blood_pressure_dia}, SpO2 ${latest.spo2}%, Temp ${latest.temperature}°F.`
               );
               return;
             }
           }
-          replyAndSpeak(
-            "I could not find any saved vitals yet. You can say: Log heart rate 74, blood pressure 120 over 80."
-          );
+          replyAndSpeak(vt.noVitalsFound);
           return;
         }
 
         if (intent.type === "read_meds") {
           const meds = userData?.medications || [];
           if (meds.length > 0) {
-            replyAndSpeak(`Your current medications on file are: ${meds.join(", ")}.`);
+            replyAndSpeak(`${vt.medsPrefix} ${meds.join(", ")}.`);
           } else {
-            replyAndSpeak(
-              "There are no medications listed in your profile yet. Ask your clinician or update your profile."
-            );
+            replyAndSpeak(vt.noMeds);
           }
           return;
         }
@@ -208,22 +206,20 @@ export default function VoiceAssistantView() {
           if (appointments?.length > 0) {
             const next = appointments[0];
             replyAndSpeak(
-              `Your next appointment is a ${next.type} visit with ${next.doctor} on ${next.date} at ${next.time}.`
+              `${next.type} — ${next.doctor}, ${next.date} ${next.time}.`
             );
           } else {
-            replyAndSpeak("You do not have any upcoming appointments scheduled.");
+            replyAndSpeak(vt.noAppointments);
           }
           return;
         }
 
         if (intent.type === "summarize_history") {
           if (!backendOnline || !patientId) {
-            replyAndSpeak(
-              "Medical history summaries require an active backend connection and linked patient record."
-            );
+            replyAndSpeak(vt.historyRequiresBackend);
             return;
           }
-          setStatusLabel("Summarizing your medical records...");
+          setStatusLabel(vt.summarizingHistory);
           const { task_id } = await analysisApi.submitHistory(patientId);
           const done = await analysisApi.pollUntilDone(task_id, {
             ollamaTimeoutMs: 120000,
@@ -232,9 +228,7 @@ export default function VoiceAssistantView() {
           if (done.status === "completed" && done.result?.clinical_context) {
             replyAndSpeak(done.result.clinical_context);
           } else {
-            replyAndSpeak(
-              done.error || "I could not summarize your records right now."
-            );
+            replyAndSpeak(done.error || vt.historyError);
           }
           return;
         }
@@ -242,7 +236,7 @@ export default function VoiceAssistantView() {
         // General symptom & health Q&A
         if (backendOnline && patientId && ollamaAvailable) {
           try {
-            setStatusLabel("Analyzing locally with privacy protection...");
+            setStatusLabel(vt.analyzingLocally);
             const { task_id } = await analysisApi.submitSymptoms(patientId, text);
             const finalTask = await analysisApi.pollUntilDone(task_id, {
               ollamaTimeoutMs: 60000,
@@ -251,9 +245,9 @@ export default function VoiceAssistantView() {
             if (finalTask.status === "completed" && finalTask.result) {
               const r = finalTask.result;
               const summary = [
-                r.analysis_text || "Analysis complete.",
+                r.analysis_text || vt.analysisComplete,
                 r.recommendations?.length
-                  ? `Recommended steps: ${r.recommendations.join(". ")}`
+                  ? `${vt.recommendedSteps} ${r.recommendations.join(". ")}`
                   : "",
               ]
                 .filter(Boolean)
@@ -266,11 +260,17 @@ export default function VoiceAssistantView() {
           }
         }
 
-        setStatusLabel("Preparing response...");
-        const cloudReply = await getGroqResponse("symptom", text, userData);
+        setStatusLabel(vt.preparingResponse);
+        const langHint =
+          lang === "hi"
+            ? "[Please respond in Hindi (Devanagari script) in a warm, clear tone for an elderly patient.] "
+            : lang === "kn"
+            ? "[Please respond in Kannada (Kannada script) in a warm, clear tone for an elderly patient.] "
+            : "";
+        const cloudReply = await getGroqResponse("symptom", `${langHint}${text}`, userData);
         replyAndSpeak(cloudReply);
       } catch (err) {
-        replyAndSpeak(`I ran into an issue: ${err.message || "Please try again."}`);
+        replyAndSpeak(`${vt.issuePrefix} ${err.message || vt.tryAgain}`);
       } finally {
         setProcessing(false);
         setStatusLabel("");
@@ -288,6 +288,8 @@ export default function VoiceAssistantView() {
       userData,
       appointments,
       ollamaAvailable,
+      lang,
+      vt,
     ]
   );
 
@@ -299,7 +301,7 @@ export default function VoiceAssistantView() {
     }
 
     if (!micSupported) {
-      setMicError("Voice recognition is not supported in this browser. Type your request below.");
+      setMicError(vt.micUnsupported);
       return;
     }
 
@@ -308,6 +310,7 @@ export default function VoiceAssistantView() {
     setInterimText("");
 
     const recognizer = createSpeechRecognizer({
+      lang,
       onInterim: (txt) => setInterimText(txt),
       onResult: (finalTxt) => {
         setInterimText("");
@@ -330,7 +333,7 @@ export default function VoiceAssistantView() {
         recognizer.start();
         setListening(true);
       } catch {
-        setMicError("Could not start microphone. Please try again or type below.");
+        setMicError(vt.micStartFailed);
         setListening(false);
       }
     }
@@ -348,24 +351,24 @@ export default function VoiceAssistantView() {
 
   const quickActions = [
     {
-      label: "Check how I'm feeling",
+      label: vt.quickFeelLabel,
       Icon: HeartPulse,
-      action: () => processUserQuery("I have a mild headache and feel tired today."),
+      action: () => processUserQuery(vt.quickFeelPrompt),
     },
     {
-      label: "Read my latest vitals",
+      label: vt.quickVitalsLabel,
       Icon: Activity,
-      action: () => processUserQuery("Read my latest vitals"),
+      action: () => processUserQuery(vt.quickVitalsPrompt),
     },
     {
-      label: "Read my medications",
+      label: vt.quickMedsLabel,
       Icon: Pill,
-      action: () => processUserQuery("What are my medications?"),
+      action: () => processUserQuery(vt.quickMedsPrompt),
     },
     {
-      label: "Show my medical records",
+      label: vt.quickRecordsLabel,
       Icon: FileText,
-      action: () => processUserQuery("Show my medical records"),
+      action: () => processUserQuery(vt.quickRecordsPrompt),
     },
   ];
 
@@ -374,17 +377,17 @@ export default function VoiceAssistantView() {
       {/* Top Voice Control Card */}
       <section className="card" style={{ padding: 24, textAlign: "center" }}>
         <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.P, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-          Voice Care Companion · {userData?.name}
+          {vt.companionLabel} · {userData?.name}
         </div>
         <h2 style={{ fontSize: 20, fontWeight: 700, color: "var(--text-primary)", marginBottom: 6 }}>
           {listening
-            ? "Listening... speak clearly"
+            ? vt.listening
             : processing
-            ? statusLabel || "Working on your request..."
-            : "Tap Speak and tell me how I can help"}
+            ? statusLabel || vt.working
+            : vt.tapToSpeakPrompt}
         </h2>
         <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 20 }}>
-          Ask about symptoms, hear your vitals or medications, log readings by voice, or say &ldquo;Emergency SOS&rdquo; (or use Emergency SOS in the top bar).
+          {vt.subtitle}
         </p>
 
         {/* Primary Speak / Stop Button */}
@@ -393,7 +396,7 @@ export default function VoiceAssistantView() {
             type="button"
             onClick={toggleListening}
             disabled={processing}
-            aria-label={listening ? "Stop listening" : "Tap to speak"}
+            aria-label={listening ? vt.stopListening : vt.tapToSpeak}
             style={{
               width: 112,
               height: 112,
@@ -415,7 +418,7 @@ export default function VoiceAssistantView() {
           >
             {listening ? <Square size={28} /> : <Mic size={30} />}
             <span style={{ fontSize: 13, fontWeight: 700 }}>
-              {listening ? "Stop" : "Speak"}
+              {listening ? vt.stop : vt.speak}
             </span>
           </button>
         </div>
@@ -469,6 +472,7 @@ export default function VoiceAssistantView() {
             onClick={() =>
               lastAssistantMsg &&
               speakText(lastAssistantMsg.text, {
+                lang,
                 rate: 0.9,
                 muted: false,
                 onStart: () => setSpeaking(true),
@@ -477,7 +481,7 @@ export default function VoiceAssistantView() {
             }
           >
             <RotateCcw size={14} />
-            Replay Reply
+            {vt.replayReply}
           </button>
 
           <button
@@ -493,7 +497,7 @@ export default function VoiceAssistantView() {
             }}
           >
             {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-            {muted ? "Unmute Voice" : speaking ? "Mute & Stop" : "Voice On (0.9x)"}
+            {muted ? vt.unmuteVoice : speaking ? vt.muteAndStop : vt.voiceOn}
           </button>
         </div>
       </section>
@@ -554,11 +558,11 @@ export default function VoiceAssistantView() {
           }}
         >
           <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)" }}>
-            Conversation Transcript
+            {vt.transcriptTitle}
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-              {backendOnline && ollamaAvailable ? "Local Privacy Model" : "Cloud / Demo"}
+              {backendOnline && ollamaAvailable ? vt.localModel : vt.cloudDemo}
             </span>
             <button
               type="button"
@@ -567,7 +571,7 @@ export default function VoiceAssistantView() {
               style={{ padding: "4px 8px", fontSize: 12 }}
             >
               <RotateCcw size={12} />
-              New Session
+              {vt.newSession}
             </button>
           </div>
         </div>
@@ -628,12 +632,12 @@ export default function VoiceAssistantView() {
           }}
         >
           <input
-            aria-label="Type a question or voice command"
+            aria-label={vt.typePlaceholder}
             className="field-input"
             style={{ minWidth: 0 }}
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
-            placeholder="Or type here (e.g., 'Log heart rate 76, BP 126 over 80', 'Read my vitals')..."
+            placeholder={vt.typePlaceholder}
           />
           <button
             type="submit"
@@ -642,7 +646,7 @@ export default function VoiceAssistantView() {
             style={{ padding: "0 16px", flexShrink: 0 }}
           >
             <Send size={15} />
-            Send
+            {vt.send}
           </button>
         </form>
       </section>

@@ -1,7 +1,35 @@
 /**
  * Browser Web Speech API wrapper + deterministic clinical voice intent parser.
- * Configured for calm English playback (rate 0.9) and English push-to-tap recognition.
+ * Supports English (en-IN), Hindi (hi-IN), and Kannada (kn-IN) playback and recognition.
  */
+
+const SPEECH_LOCALES = {
+  en: "en-IN",
+  hi: "hi-IN",
+  kn: "kn-IN",
+};
+
+const MIC_ERRORS = {
+  en: {
+    denied: "Microphone permission was denied. You can type your request below instead.",
+    noSpeech: "No speech was heard. Tap the Speak button and try again.",
+    generic: (code) => `Voice capture error (${code}). You can type below instead.`,
+  },
+  hi: {
+    denied: "माइक्रोफ़ोन की अनुमति अस्वीकार कर दी गई। आप नीचे टाइप कर सकते हैं।",
+    noSpeech: "कोई आवाज़ नहीं सुनाई दी। बोलें बटन दबाएं और फिर से प्रयास करें।",
+    generic: (code) => `वॉयस कैप्चर त्रुटि (${code})। आप नीचे टाइप कर सकते हैं।`,
+  },
+  kn: {
+    denied: "ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿಯನ್ನು ನಿರಾಕರಿಸಲಾಗಿದೆ. ನೀವು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಬಹುದು.",
+    noSpeech: "ಯಾವುದೇ ಧ್ವನಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮಾತನಾಡಿ ಬಟನ್ ಒತ್ತಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    generic: (code) => `ಧ್ವನಿ ದೋಷ (${code}). ನೀವು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಬಹುದು.`,
+  },
+};
+
+export function getSpeechLocale(lang = "en") {
+  return SPEECH_LOCALES[lang] || "en-IN";
+}
 
 export function isSpeechRecognitionSupported() {
   return (
@@ -35,7 +63,7 @@ export function stopSpeaking() {
 
 export function speakText(
   text,
-  { rate = 0.9, muted = false, onStart, onEnd } = {}
+  { lang = "en", rate = 0.9, muted = false, onStart, onEnd } = {}
 ) {
   if (muted || !isSpeechSynthesisSupported() || !text) {
     onEnd?.();
@@ -48,14 +76,19 @@ export function speakText(
     return;
   }
 
+  const locale = getSpeechLocale(lang);
+  const langPrefix = locale.split("-")[0];
+
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(clean);
-  utterance.lang = "en-IN";
+  utterance.lang = locale;
   utterance.rate = rate;
   utterance.pitch = 1.0;
 
   const voices = window.speechSynthesis.getVoices();
   const preferred =
+    voices.find((v) => v.lang === locale) ||
+    voices.find((v) => v.lang.startsWith(`${langPrefix}-`) || v.lang === langPrefix) ||
     voices.find((v) => v.lang === "en-IN") ||
     voices.find((v) => v.lang.startsWith("en-")) ||
     voices[0];
@@ -68,15 +101,16 @@ export function speakText(
   window.speechSynthesis.speak(utterance);
 }
 
-export function createSpeechRecognizer({ onInterim, onResult, onError, onEnd }) {
+export function createSpeechRecognizer({ lang = "en", onInterim, onResult, onError, onEnd }) {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) return null;
 
   const recognition = new SpeechRec();
-  recognition.lang = "en-IN";
+  recognition.lang = getSpeechLocale(lang);
   recognition.interimResults = true;
   recognition.continuous = false;
   recognition.maxAlternatives = 1;
+  const errMsgs = MIC_ERRORS[lang] || MIC_ERRORS.en;
 
   let finalTranscript = "";
 
@@ -100,11 +134,11 @@ export function createSpeechRecognizer({ onInterim, onResult, onError, onEnd }) 
   recognition.onerror = (event) => {
     const code = event.error;
     if (code === "not-allowed" || code === "service-not-allowed") {
-      onError?.("Microphone permission was denied. You can type your request below instead.");
+      onError?.(errMsgs.denied);
     } else if (code === "no-speech") {
-      onError?.("No speech was heard. Tap the Speak button and try again.");
+      onError?.(errMsgs.noSpeech);
     } else if (code !== "aborted") {
-      onError?.(`Voice capture error (${code}). You can type below instead.`);
+      onError?.(errMsgs.generic(code));
     }
   };
 
@@ -164,7 +198,8 @@ export function classifyVoiceIntent(rawText) {
   if (
     /\b(sos|emergency|help me|call caregiver|call ambulance|ambulance|heart attack|can't breathe|cannot breathe)\b/i.test(
       lower
-    )
+    ) ||
+    /(आपातकालीन|बचाओ|मदद|एम्बुलेंस|ತುರ್ತು|ಸಹಾಯ|ಆಂಬ್ಯುಲೆನ್ಸ್)/.test(text)
   ) {
     return { type: "sos" };
   }
@@ -175,13 +210,19 @@ export function classifyVoiceIntent(rawText) {
     /\b(log|record|save|enter|add)\b.*\b(vitals|blood pressure|bp|heart rate|pulse|oxygen|spo2|temperature)\b/i.test(
       lower
     ) ||
-    (parsedVitals.foundCount >= 1 && /\b(log|record|save|my .* is)\b/i.test(lower))
+    (parsedVitals.foundCount >= 1 && /\b(log|record|save|my .* is)\b/i.test(lower)) ||
+    (/(दर्ज|सेव|जोड़ें)/.test(text) && /(वाइटल्स|ब्लड प्रेशर|हार्ट रेट|ऑक्सीजन|तापमान|bp|spo2)/i.test(text)) ||
+    (/(ದಾಖಲಿಸಿ|ಉಳಿಸಿ)/.test(text) && /(ವೈಟಲ್ಸ್|ರಕ್ತದೊತ್ತಡ|ಹೃದಯ ಬಡಿತ|ಆಮ್ಲಜನಕ|ತಾಪಮಾನ|bp|spo2)/i.test(text))
   ) {
     return { type: "log_vitals", vitals: parsedVitals };
   }
 
   // 3. Voice Navigation
-  if (/\b(open|show|go to|view|see)\b.*\b(records|reports|files)\b/i.test(lower)) {
+  if (
+    /\b(open|show|go to|view|see)\b.*\b(records|reports|files)\b/i.test(lower) ||
+    /(मेडिकल रिकॉर्ड|रिपोर्ट).*(दिखाएं|खोलें)/.test(text) ||
+    /(ವೈದ್ಯಕೀಯ ದಾಖಲೆ|ವರದಿ).*(ತೋರಿಸಿ|ತೆರೆಯಿರಿ)/.test(text)
+  ) {
     return { type: "navigate", path: "/records", label: "Medical Records" };
   }
   if (/\b(open|show|go to|view|check)\b.*\b(alerts|notifications)\b/i.test(lower)) {
@@ -201,21 +242,35 @@ export function classifyVoiceIntent(rawText) {
   if (
     /\b(read|check|what|tell|latest|my)\b.*\b(vitals|blood pressure|heart rate|pulse|oxygen|spo2|temperature)\b/i.test(
       lower
-    )
+    ) ||
+    /(वाइटल्स|ब्लड प्रेशर|हार्ट रेट).*(बताएं|सुनाएं|देखें)/.test(text) ||
+    /(ವೈಟಲ್ಸ್|ರಕ್ತದೊತ್ತಡ|ಹೃದಯ ಬಡಿತ).*(ತಿಳಿಸಿ|ಹೇಳಿ|ಕೇಳಿ)/.test(text)
   ) {
     return { type: "read_vitals" };
   }
 
   // 5. Read Medications & Appointments
-  if (/\b(medication|medications|medicine|medicines|pills|prescriptions)\b/i.test(lower)) {
+  if (
+    /\b(medication|medications|medicine|medicines|pills|prescriptions)\b/i.test(lower) ||
+    /(दवा|दवाई|दवाइयां|गोलियां)/.test(text) ||
+    /(ಔಷಧ|ಔಷಧಿ|ಔಷಧಿಗಳು|ಮಾತ್ರೆ)/.test(text)
+  ) {
     return { type: "read_meds" };
   }
-  if (/\b(appointment|appointments|schedule|next visit)\b/i.test(lower)) {
+  if (
+    /\b(appointment|appointments|schedule|next visit)\b/i.test(lower) ||
+    /(अपॉइंटमेंट|मुलाकात)/.test(text) ||
+    /(ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್|ಭೇಟಿ)/.test(text)
+  ) {
     return { type: "read_appointments" };
   }
 
   // 6. Medical History Summary
-  if (/\b(summarize|summary|medical history)\b/i.test(lower)) {
+  if (
+    /\b(summarize|summary|medical history)\b/i.test(lower) ||
+    /(सारांश|मेडिकल इतिहास)/.test(text) ||
+    /(ಸಾರಾಂಶ|ವೈದ್ಯಕೀಯ ಇತಿಹಾಸ)/.test(text)
+  ) {
     return { type: "summarize_history" };
   }
 
