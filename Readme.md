@@ -27,12 +27,12 @@ React SPA (frontend/) ──▶ FastAPI Backend (backend/)
 
 ### Core Components
 - **Cloud Coordinator (`GroqCoordinator`)**: Generates de-identified reasoning instructions via the Groq API (`GROQ_MODEL`). Raw PHI is stripped and validated before any cloud call.
-- **Local Medical Agents (`MedicalAnalyzer`, `HistorySummarizer`)**: Execute reasoning traces locally against full patient context via Ollama (`medgemma:4b`), grounded with top-k retrieved clinical snippets and additive `sources` citations.
+- **Local Medical Agents (`MedicalAnalyzer`, `HistorySummarizer`, `translator.py`)**: Execute reasoning traces locally against full patient context via Ollama (`medgemma:4b`), grounded with top-k retrieved clinical snippets, patient-facing second-person responses, and additive `sources` citations. Non-English inputs (Hindi/Kannada) are translated to English at the local boundary so internal reasoning, RAG, and PHI processing remain in English before translating responses back.
 - **Local RAG Pipeline (`app/services/rag/`)**: Privacy-preserving retrieval combining in-process CPU ONNX embeddings (`fastembed` / `BAAI/bge-small-en-v1.5`) with exact lexical overlap scoring and a bounded per-patient LRU+TTL cache (`RagRetriever`). Runs concurrently with `GroqCoordinator` via `asyncio.gather`, indexes `medical_records`, uploaded attachments (`txt`/`md`/`json`/`csv`/`pdf`), and longitudinal `vitals` summaries asynchronously via `RagIndexingWorker`, encrypts chunk text at rest with `FieldEncryptor`, and degrades automatically to lexical retrieval on timeout or unavailability.
 - **Persistent Care Assistant Chats (`routes_chats.py`, `ChatRepository`)**: Stores and manages per-patient, per-specialist conversation threads in MongoDB (`POST /api/v1/chats`, `GET /api/v1/patients/{patient_id}/chats`, `DELETE /api/v1/patients/{patient_id}/chats`).
 - **Caregiver Alerts (`PolicyEngine` + `CaregiverNotifier`)**: Evaluates clinical risk rules and dispatches de-identified alerts with retry, exponential backoff, circuit breakers, and dead-letter queue recovery.
 - **Persistence & Security**: MongoDB (via `AsyncMongoClient` abstraction), JWT auth + RBAC, field-level Fernet encryption, rate limiting, security headers, and audit logging.
-- **Frontend (`frontend/`)**: React + Vite + Recharts SPA with patient, doctor, and admin portals, vitals logging, persisted multi-agent chat and voice assistant (`ChatArea`, `VoiceAssistantView`), medical record summaries, alert center, and SOS modal.
+- **Frontend (`frontend/`)**: React + Vite + Recharts SPA with patient, doctor, and admin portals, vitals logging, persisted multi-agent chat (`ChatArea`) with RAG-aware vitals routing, record citations, and patient-friendly urgency labels, localized elderly voice assistant (`VoiceAssistantView`, `i18n.js`, `voiceService.js`) supporting English, Hindi (`hi-IN`), and Kannada (`kn-IN`), medical record summaries, alert center, and SOS modal.
 
 ---
 

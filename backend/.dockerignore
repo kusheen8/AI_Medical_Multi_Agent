@@ -42,3 +42,10 @@ logs/
 build/
 dist/
 *.egg-info/
+
+# Local RAG model cache
+.rag_cache/
+
+# Tests & docs (not copied into runtime image)
+tests/
+docs/

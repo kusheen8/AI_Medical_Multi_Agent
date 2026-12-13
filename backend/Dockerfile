@@ -8,10 +8,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PORT=8000
 
-# Install minimal OS dependencies for healthchecks & network operations
+# Install minimal OS dependencies for healthchecks, TLS, and ONNX CPU threading
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
+    libgomp1 \
  && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user for principle of least privilege
@@ -32,7 +33,10 @@ COPY --chown=appuser:appgroup pyproject.toml ./pyproject.toml
 # Persistent local cache for FastEmbed ONNX models (appuser has --no-create-home)
 RUN mkdir -p /app/.rag_cache && chown -R appuser:appgroup /app/.rag_cache
 ENV FASTEMBED_CACHE_PATH=/app/.rag_cache \
-    RAG_CACHE_DIR=/app/.rag_cache
+    RAG_CACHE_DIR=/app/.rag_cache \
+    HF_HOME=/app/.rag_cache/hf \
+    HF_XET_CACHE=/app/.rag_cache/hf/xet \
+    HOME=/tmp
 
 # Switch to non-root user
 USER appuser

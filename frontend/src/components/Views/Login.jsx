@@ -250,7 +250,7 @@ export default function Login() {
       id: "elderly_patient",
       Icon: Mic,
       title: "Elderly Patient (Age 68)",
-      desc: "Anita Sharma · Auto-enables persistent Voice Assistant mode from patient DOB.",
+      desc: "Anita Sharma · Auto-enables persistent Voice Assistant mode based on patient age.",
       tag: "Voice First",
     },
     {
