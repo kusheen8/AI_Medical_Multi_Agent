@@ -20,6 +20,7 @@ from app.db.repositories.trace_repository import TraceRepository
 from app.models.rag import RetrievedChunk
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.local_agents.history_summarizer import HistorySummarizer
+from app.services.local_agents.translator import LocalTranslator, detect_language
 from app.services.queue.task_queue import TaskQueue
 from app.services.queue.task_schema import TaskType
 from app.services.rag.retriever import RagRetriever
@@ -49,6 +50,7 @@ class SummarizationWorker:
         patient_repo: PatientRepository,
         trace_repo: TraceRepository,
         rag_retriever: RagRetriever | None = None,
+        translator: LocalTranslator | None = None,
     ) -> None:
         self._worker_id = worker_id
         self._queue = queue
@@ -57,6 +59,7 @@ class SummarizationWorker:
         self._patient_repo = patient_repo
         self._trace_repo = trace_repo
         self._rag_retriever = rag_retriever
+        self._translator = translator
         self._running = False
 
     async def start(self) -> None:
@@ -131,6 +134,7 @@ class SummarizationWorker:
         patient_id = task_doc["patient_id"]
         payload = task_doc.get("payload", {})
         date_range = payload.get("date_range")
+        target_lang = detect_language(None, payload.get("language"))
 
         await logger.ainfo(
             "summarization_task_started",
@@ -178,6 +182,8 @@ class SummarizationWorker:
             if retrieved_chunks:
                 summarize_kwargs["retrieved_context"] = retrieved_chunks
             summary = await self._summarizer.summarize(**summarize_kwargs)
+            if self._translator is not None and target_lang in {"hi", "kn"}:
+                summary = await self._translator.from_english_summary(summary, target_lang)
 
             # Step 5: Mark task done
             await self._queue.mark_done(

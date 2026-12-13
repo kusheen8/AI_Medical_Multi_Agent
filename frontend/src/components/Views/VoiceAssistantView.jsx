@@ -17,10 +17,11 @@ import { AppContext } from "../../context/AppContextDef";
 import { LANGS } from "../../constants/i18n";
 import { COLORS } from "../../constants/theme";
 import { analysisApi, vitalsApi } from "../../services/apiService";
-import { getGroqResponse } from "../../services/groqService";
+import { getGroqResponse, translateText } from "../../services/groqService";
 import {
   classifyVoiceIntent,
   createSpeechRecognizer,
+  detectIndicLanguage,
   isSpeechRecognitionSupported,
   speakText,
   stopSpeaking,
@@ -42,6 +43,7 @@ export default function VoiceAssistantView() {
     appendChatMessage,
     clearChatSession,
     lang = "en",
+    setLang,
     T,
   } = useContext(AppContext);
   const navigate = useNavigate();
@@ -88,10 +90,10 @@ export default function VoiceAssistantView() {
   }, []);
 
   const replyAndSpeak = useCallback(
-    (text) => {
+    (text, speechLang = lang) => {
       appendChatMessage("voice", { role: "ai", text });
       speakText(text, {
-        lang,
+        lang: speechLang,
         rate: 0.9,
         muted,
         onStart: () => setSpeaking(true),
@@ -136,7 +138,8 @@ export default function VoiceAssistantView() {
         }
 
         if (intent.type === "navigate") {
-          replyAndSpeak(`${vt.openingPage} ${intent.label}.`);
+          const localizedLabel = vt.navLabels?.[intent.labelKey] || intent.label;
+          replyAndSpeak(`${vt.openingPage} ${localizedLabel}.`);
           setProcessing(false);
           setStatusLabel("");
           navigate(intent.path);
@@ -164,12 +167,12 @@ export default function VoiceAssistantView() {
           }
 
           const parts = [];
-          if (v.heart_rate !== null) parts.push(`heart rate ${v.heart_rate} bpm`);
+          if (v.heart_rate !== null) parts.push(`${vt.hrLabel} ${v.heart_rate} ${vt.hrUnit}`);
           if (v.blood_pressure_sys !== null) {
-            parts.push(`BP ${v.blood_pressure_sys}/${v.blood_pressure_dia}`);
+            parts.push(`${vt.bpLabel} ${v.blood_pressure_sys} ${vt.bpConnector} ${v.blood_pressure_dia}`);
           }
-          if (v.spo2 !== null) parts.push(`SpO2 ${v.spo2}%`);
-          if (v.temperature !== null) parts.push(`temp ${v.temperature}°F`);
+          if (v.spo2 !== null) parts.push(`${vt.spo2Label} ${v.spo2} ${vt.spo2Unit}`);
+          if (v.temperature !== null) parts.push(`${vt.tempLabel} ${v.temperature} ${vt.tempUnit}`);
 
           replyAndSpeak(`${vt.savedVitalsPrefix} ${parts.join(", ")}.`);
           notify(vt.vitalsToast, "success");
@@ -183,7 +186,7 @@ export default function VoiceAssistantView() {
             const latest = res?.items?.[0];
             if (latest) {
               replyAndSpeak(
-                `HR ${latest.heart_rate} bpm, BP ${latest.blood_pressure_sys}/${latest.blood_pressure_dia}, SpO2 ${latest.spo2}%, Temp ${latest.temperature}°F.`
+                `${vt.latestVitalsPrefix} ${vt.hrLabel} ${latest.heart_rate} ${vt.hrUnit}, ${vt.bpLabel} ${latest.blood_pressure_sys} ${vt.bpConnector} ${latest.blood_pressure_dia}, ${vt.spo2Label} ${latest.spo2} ${vt.spo2Unit}, ${vt.tempLabel} ${latest.temperature} ${vt.tempUnit}.`
               );
               return;
             }
@@ -206,7 +209,9 @@ export default function VoiceAssistantView() {
           if (appointments?.length > 0) {
             const next = appointments[0];
             replyAndSpeak(
-              `${next.type} — ${next.doctor}, ${next.date} ${next.time}.`
+              vt.nextAppointment
+                ? vt.nextAppointment(next.type, next.doctor, next.date, next.time)
+                : `${next.type} — ${next.doctor}, ${next.date} ${next.time}.`
             );
           } else {
             replyAndSpeak(vt.noAppointments);
@@ -220,7 +225,7 @@ export default function VoiceAssistantView() {
             return;
           }
           setStatusLabel(vt.summarizingHistory);
-          const { task_id } = await analysisApi.submitHistory(patientId);
+          const { task_id } = await analysisApi.submitHistory(patientId, null, lang);
           const done = await analysisApi.pollUntilDone(task_id, {
             ollamaTimeoutMs: 120000,
             maxMs: 180000,
@@ -233,11 +238,20 @@ export default function VoiceAssistantView() {
           return;
         }
 
-        // General symptom & health Q&A
+        // General symptom & health Q&A (English internally; translate at boundary)
+        const replyLang = detectIndicLanguage(text) || lang;
+        const replyVt = (LANGS[replyLang] || LANGS.en).t.voice;
+
         if (backendOnline && patientId && ollamaAvailable) {
           try {
-            setStatusLabel(vt.analyzingLocally);
-            const { task_id } = await analysisApi.submitSymptoms(patientId, text);
+            setStatusLabel(replyVt.analyzingLocally);
+            const { task_id } = await analysisApi.submitSymptoms(
+              patientId,
+              text,
+              1,
+              null,
+              replyLang
+            );
             const finalTask = await analysisApi.pollUntilDone(task_id, {
               ollamaTimeoutMs: 60000,
               maxMs: 180000,
@@ -245,14 +259,14 @@ export default function VoiceAssistantView() {
             if (finalTask.status === "completed" && finalTask.result) {
               const r = finalTask.result;
               const summary = [
-                r.analysis_text || vt.analysisComplete,
+                r.analysis_text || replyVt.analysisComplete,
                 r.recommendations?.length
-                  ? `${vt.recommendedSteps} ${r.recommendations.join(". ")}`
+                  ? `${replyVt.recommendedSteps} ${r.recommendations.join(". ")}`
                   : "",
               ]
                 .filter(Boolean)
                 .join(" ");
-              replyAndSpeak(summary);
+              replyAndSpeak(summary, replyLang);
               return;
             }
           } catch (err) {
@@ -260,15 +274,14 @@ export default function VoiceAssistantView() {
           }
         }
 
-        setStatusLabel(vt.preparingResponse);
-        const langHint =
-          lang === "hi"
-            ? "[Please respond in Hindi (Devanagari script) in a warm, clear tone for an elderly patient.] "
-            : lang === "kn"
-            ? "[Please respond in Kannada (Kannada script) in a warm, clear tone for an elderly patient.] "
-            : "";
-        const cloudReply = await getGroqResponse("symptom", `${langHint}${text}`, userData);
-        replyAndSpeak(cloudReply);
+        setStatusLabel(replyVt.preparingResponse);
+        const englishQuery = detectIndicLanguage(text)
+          ? await translateText(text, "en")
+          : text;
+        const englishReply = await getGroqResponse("symptom", englishQuery, userData);
+        const localizedReply =
+          replyLang === "en" ? englishReply : await translateText(englishReply, replyLang);
+        replyAndSpeak(localizedReply, replyLang);
       } catch (err) {
         replyAndSpeak(`${vt.issuePrefix} ${err.message || vt.tryAgain}`);
       } finally {
@@ -376,8 +389,42 @@ export default function VoiceAssistantView() {
     <div style={{ maxWidth: 820, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
       {/* Top Voice Control Card */}
       <section className="card" style={{ padding: 24, textAlign: "center" }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.P, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-          {vt.companionLabel} · {userData?.name}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.P, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+            {vt.companionLabel} · {userData?.name}
+          </div>
+          {setLang && (
+            <div
+              role="group"
+              aria-label={vt.languageLabel || "Language"}
+              style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}
+            >
+              {Object.values(LANGS).map((l) => {
+                const active = lang === l.code;
+                return (
+                  <button
+                    key={l.code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setLang(l.code)}
+                    className={active ? "btn btn-primary" : "btn btn-secondary"}
+                    style={{ padding: "4px 10px", fontSize: 12, minHeight: 28 }}
+                  >
+                    {l.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
         <h2 style={{ fontSize: 20, fontWeight: 700, color: "var(--text-primary)", marginBottom: 6 }}>
           {listening

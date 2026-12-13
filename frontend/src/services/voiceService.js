@@ -31,6 +31,13 @@ export function getSpeechLocale(lang = "en") {
   return SPEECH_LOCALES[lang] || "en-IN";
 }
 
+export function detectIndicLanguage(text) {
+  const s = String(text || "");
+  if (/[\u0900-\u097F]/.test(s)) return "hi";
+  if (/[\u0C80-\u0CFF]/.test(s)) return "kn";
+  return null;
+}
+
 export function isSpeechRecognitionSupported() {
   return (
     typeof window !== "undefined" &&
@@ -150,7 +157,8 @@ export function createSpeechRecognizer({ lang = "en", onInterim, onResult, onErr
 }
 
 export function parseVitalsFromSpeech(text) {
-  const lower = String(text || "").toLowerCase();
+  const raw = String(text || "");
+  const lower = raw.toLowerCase();
   const result = {
     heart_rate: null,
     blood_pressure_sys: null,
@@ -160,14 +168,14 @@ export function parseVitalsFromSpeech(text) {
     foundCount: 0,
   };
 
-  const hrMatch = lower.match(/(?:heart\s*rate|pulse|hr)\s*(?:is|of|at|:)?\s*(\d{2,3})/);
+  const hrMatch = raw.match(/(?:heart\s*rate|pulse|hr|हार्ट\s*रेट|धड़कन|ಹೃದಯ\s*ಬಡಿತ)\s*(?:is|of|at|:)?\s*(\d{2,3})/i);
   if (hrMatch) {
     result.heart_rate = Number(hrMatch[1]);
     result.foundCount += 1;
   }
 
-  const bpMatch = lower.match(
-    /(?:blood\s*pressure|bp)\s*(?:is|of|at|:)?\s*(\d{2,3})\s*(?:over|\/|by|and)\s*(\d{2,3})/
+  const bpMatch = raw.match(
+    /(?:blood\s*pressure|bp|ब्लड\s*प्रेशर|बीपी|ರಕ್ತದೊತ್ತಡ)\s*(?:is|of|at|:)?\s*(\d{2,3})\s*(?:over|\/|by|and|बटा|ಬೈ)\s*(\d{2,3})/i
   );
   if (bpMatch) {
     result.blood_pressure_sys = Number(bpMatch[1]);
@@ -175,18 +183,19 @@ export function parseVitalsFromSpeech(text) {
     result.foundCount += 1;
   }
 
-  const spo2Match = lower.match(/(?:spo2|s\s*p\s*o\s*2|oxygen(?:\s*saturation)?)\s*(?:is|of|at|:)?\s*(\d{2,3})/);
+  const spo2Match = raw.match(/(?:spo2|s\s*p\s*o\s*2|oxygen(?:\s*saturation)?|ऑक्सीजन|ಆಮ್ಲಜನಕ)\s*(?:is|of|at|:)?\s*(\d{2,3})/i);
   if (spo2Match) {
     result.spo2 = Number(spo2Match[1]);
     result.foundCount += 1;
   }
 
-  const tempMatch = lower.match(/(?:temperature|temp)\s*(?:is|of|at|:)?\s*(\d{2,3}(?:\.\d+)?)/);
+  const tempMatch = raw.match(/(?:temperature|temp|तापमान|ತಾಪಮಾನ)\s*(?:is|of|at|:)?\s*(\d{2,3}(?:\.\d+)?)/i);
   if (tempMatch) {
     result.temperature = Number(tempMatch[1]);
     result.foundCount += 1;
   }
 
+  void lower;
   return result;
 }
 
@@ -223,16 +232,16 @@ export function classifyVoiceIntent(rawText) {
     /(मेडिकल रिकॉर्ड|रिपोर्ट).*(दिखाएं|खोलें)/.test(text) ||
     /(ವೈದ್ಯಕೀಯ ದಾಖಲೆ|ವರದಿ).*(ತೋರಿಸಿ|ತೆರೆಯಿರಿ)/.test(text)
   ) {
-    return { type: "navigate", path: "/records", label: "Medical Records" };
+    return { type: "navigate", path: "/records", label: "Medical Records", labelKey: "records" };
   }
   if (/\b(open|show|go to|view|check)\b.*\b(alerts|notifications)\b/i.test(lower)) {
-    return { type: "navigate", path: "/alerts", label: "Alert Center" };
+    return { type: "navigate", path: "/alerts", label: "Alert Center", labelKey: "alerts" };
   }
   if (/\b(open|show|go to|find)\b.*\b(doctors|clinicians|doctor)\b/i.test(lower)) {
-    return { type: "navigate", path: "/doctors", label: "Clinicians" };
+    return { type: "navigate", path: "/doctors", label: "Clinicians", labelKey: "doctors" };
   }
   if (/\b(open|show|go to|edit)\b.*\b(profile|settings)\b/i.test(lower)) {
-    return { type: "navigate", path: "/profile", label: "Profile" };
+    return { type: "navigate", path: "/profile", label: "Profile", labelKey: "profile" };
   }
   if (/\b(standard view|exit voice|normal mode|switch to standard)\b/i.test(lower)) {
     return { type: "exit_elderly_mode" };

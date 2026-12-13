@@ -166,7 +166,16 @@ function saveChatsToLS(scopeKey, byAgent) {
 }
 
 export function AppProvider({ children }) {
-  const [lang, setLang] = useState("en");
+  const [lang, setLangState] = useState(() => {
+    const saved = getLS("app_lang", "en");
+    return LANGS[saved] ? saved : "en";
+  });
+  const setLang = useCallback((nextLang) => {
+    setLangState(LANGS[nextLang] ? nextLang : "en");
+  }, []);
+  useEffect(() => {
+    setLS("app_lang", lang);
+  }, [lang]);
 
   // Auth State
   const [isAuthenticated, setIsAuthenticated] = useState(() => getLS("auth_stat", false));

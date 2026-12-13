@@ -30,6 +30,7 @@ from app.models.alert import AlertStatus
 from app.models.rag import RetrievedChunk
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.local_agents.medical_analyzer import MedicalAnalyzer, extract_specialist_focus
+from app.services.local_agents.translator import LocalTranslator, detect_language
 from app.services.metrics import MetricsCollector
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.queue.task_queue import TaskQueue
@@ -84,6 +85,7 @@ class AnalysisWorker:
         vitals_repo: VitalsRepository | None = None,
         rag_retriever: RagRetriever | None = None,
         rag_indexer: RagIndexer | None = None,
+        translator: LocalTranslator | None = None,
     ) -> None:
         self._worker_id = worker_id
         self._queue = queue
@@ -99,6 +101,7 @@ class AnalysisWorker:
         self._vitals_repo = vitals_repo
         self._rag_retriever = rag_retriever
         self._rag_indexer = rag_indexer
+        self._translator = translator
         self._running = False
         self._current_task: asyncio.Task[None] | None = None
         self._background_alert_tasks: set[asyncio.Task[None]] = set()
@@ -254,8 +257,24 @@ class AnalysisWorker:
         raw_symptoms = payload.get("symptoms", "")
         raw_question = payload.get("question")
         raw_focus = payload.get("specialist_focus")
+        requested_lang = payload.get("language")
         symptoms, specialist_focus = extract_specialist_focus(raw_symptoms, raw_focus)
         question, specialist_focus = extract_specialist_focus(raw_question, specialist_focus)
+
+        target_lang = detect_language(symptoms or question, requested_lang)
+        if self._translator is not None:
+            if symptoms:
+                symptoms, detected_sym_lang = await self._translator.to_english(
+                    symptoms, requested_lang
+                )
+                if detected_sym_lang != "en":
+                    target_lang = detected_sym_lang
+            if question:
+                question, detected_q_lang = await self._translator.to_english(
+                    question, requested_lang
+                )
+                if detected_q_lang != "en":
+                    target_lang = detected_q_lang
 
         await logger.ainfo(
             "task_processing_started",
@@ -381,11 +400,16 @@ class AnalysisWorker:
                     await self._schedule_record_reindex(patient_id, record_id)
                 alert_context = symptoms
 
-            # Step 5: Mark task done BEFORE dispatching caregiver notifications so external
+            # Step 5: Translate patient-facing response at output boundary (keeping internal records & alerts in English)
+            final_result = result
+            if self._translator is not None and target_lang in {"hi", "kn"}:
+                final_result = await self._translator.from_english_analysis(result, target_lang)
+
+            # Mark task done BEFORE dispatching caregiver notifications so external
             # SMTP/SMS/Push latency never delays analysis completion or triggers UI timeouts
             await self._queue.mark_done(
                 task_id=task_id,
-                result=result.to_dict(),
+                result=final_result.to_dict(),
                 trace_id=trace_id,
             )
 

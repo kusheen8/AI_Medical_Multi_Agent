@@ -66,7 +66,7 @@ export default function Header() {
         : userRole === "doctor"
         ? "Clinician Workspace"
         : elderlyMode
-        ? "Voice Care Assistant"
+        ? T.voice?.companionLabel || "Voice Care Assistant"
         : T.nav.dashboard,
     "/alerts": T.nav.alerts || "Alert Center",
     "/profile": "Profile & Settings",

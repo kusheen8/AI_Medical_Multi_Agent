@@ -266,13 +266,14 @@ export const analysisApi = {
    * Submit a symptom analysis task.
    * Returns { task_id, status, message }.
    */
-  submitSymptoms: (patientId, symptoms, priority = 1, specialistFocus = null) =>
+  submitSymptoms: (patientId, symptoms, priority = 1, specialistFocus = null, language = "en") =>
     apiFetch("/api/v1/analyze/symptoms", {
       method: "POST",
       body: JSON.stringify({
         patient_id: patientId,
         symptoms,
         priority,
+        language,
         ...(specialistFocus ? { specialist_focus: specialistFocus } : {}),
       }),
     }),
@@ -281,12 +282,13 @@ export const analysisApi = {
    * Submit a vitals trend analysis task.
    * Returns { task_id, status, message }.
    */
-  submitVitals: (patientId, { question = null, specialistFocus = null, priority = 1 } = {}) =>
+  submitVitals: (patientId, { question = null, specialistFocus = null, priority = 1, language = "en" } = {}) =>
     apiFetch("/api/v1/analyze/vitals", {
       method: "POST",
       body: JSON.stringify({
         patient_id: patientId,
         priority,
+        language,
         ...(question ? { question } : {}),
         ...(specialistFocus ? { specialist_focus: specialistFocus } : {}),
       }),
@@ -296,10 +298,10 @@ export const analysisApi = {
    * Submit a history summarization task.
    * Returns { task_id, status, message }.
    */
-  submitHistory: (patientId, dateRange = null) =>
+  submitHistory: (patientId, dateRange = null, language = "en") =>
     apiFetch("/api/v1/analyze/history", {
       method: "POST",
-      body: JSON.stringify({ patient_id: patientId, date_range: dateRange }),
+      body: JSON.stringify({ patient_id: patientId, date_range: dateRange, language }),
     }),
 
   /** Poll task status. Returns TaskResponse. */

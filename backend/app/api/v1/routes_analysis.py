@@ -10,7 +10,7 @@ All endpoints return immediately with a task_id.  Actual processing
 happens asynchronously via background workers.
 """
 
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -50,6 +50,10 @@ class SymptomAnalysisRequest(BaseModel):
         default=TaskPriority.NORMAL,
         description="Task priority (0=urgent, 3=low).",
     )
+    language: Literal["en", "hi", "kn"] = Field(
+        default="en",
+        description="Patient-facing input/output language ('en', 'hi', or 'kn').",
+    )
 
 
 class HistoryAnalysisRequest(BaseModel):
@@ -68,6 +72,10 @@ class HistoryAnalysisRequest(BaseModel):
     priority: TaskPriority = Field(
         default=TaskPriority.NORMAL,
         description="Task priority (0=urgent, 3=low).",
+    )
+    language: Literal["en", "hi", "kn"] = Field(
+        default="en",
+        description="Patient-facing input/output language ('en', 'hi', or 'kn').",
     )
 
 
@@ -93,6 +101,10 @@ class VitalsAnalysisRequest(BaseModel):
     priority: TaskPriority = Field(
         default=TaskPriority.NORMAL,
         description="Task priority (0=urgent, 3=low).",
+    )
+    language: Literal["en", "hi", "kn"] = Field(
+        default="en",
+        description="Patient-facing input/output language ('en', 'hi', or 'kn').",
     )
 
 
@@ -144,7 +156,7 @@ async def analyze_symptoms(
     await ensure_patient_exists(body.patient_id, patient_repo)
 
     # Enqueue task
-    payload: dict[str, Any] = {"symptoms": body.symptoms}
+    payload: dict[str, Any] = {"symptoms": body.symptoms, "language": body.language}
     if body.specialist_focus:
         payload["specialist_focus"] = body.specialist_focus
 
@@ -183,7 +195,7 @@ async def analyze_history(
     await ensure_patient_exists(body.patient_id, patient_repo)
 
     # Build payload
-    payload: dict[str, Any] = {}
+    payload: dict[str, Any] = {"language": body.language}
     if body.date_range:
         payload["date_range"] = body.date_range
 
@@ -218,7 +230,7 @@ async def analyze_vitals(
     """Submit a vitals trend analysis request."""
     await ensure_patient_exists(body.patient_id, patient_repo)
 
-    payload: dict[str, Any] = {}
+    payload: dict[str, Any] = {"language": body.language}
     if body.question:
         payload["question"] = body.question
     if body.specialist_focus:

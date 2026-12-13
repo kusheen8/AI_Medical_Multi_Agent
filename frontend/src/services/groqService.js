@@ -113,6 +113,58 @@ export async function getGroqResponse(agentKey, userMessage, userData = null) {
   }
 }
 
+/**
+ * Translate text between English and Hindi/Kannada for the offline/demo Groq fallback,
+ * keeping English as the internal LLM language.
+ *
+ * @param {string} text
+ * @param {"en"|"hi"|"kn"} targetLang
+ * @returns {Promise<string>}
+ */
+export async function translateText(text, targetLang = "en") {
+  const clean = String(text || "").trim();
+  if (!clean || !GROQ_API_KEY) return clean;
+
+  const targetDesc =
+    targetLang === "hi"
+      ? "Hindi (Devanagari script)"
+      : targetLang === "kn"
+      ? "Kannada (Kannada script ಕನ್ನಡ, NOT Telugu)"
+      : "English";
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(GROQ_API_URL, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${GROQ_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        messages: [
+          {
+            role: "system",
+            content: `You are a precise medical translator. Translate the user text into natural, plain ${targetDesc}. Return ONLY the translated text without quotes or commentary.`,
+          },
+          { role: "user", content: clean },
+        ],
+        max_tokens: 350,
+        temperature: 0.2,
+      }),
+    });
+    if (!res.ok) return clean;
+    const data = await res.json();
+    return data?.choices?.[0]?.message?.content?.trim() || clean;
+  } catch {
+    return clean;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Pick a random pre-written response for the given agent as a fallback */
 function getFallbackResponse(agentKey) {
   const pool = AGENT_RESPONSES[agentKey] ?? AGENT_RESPONSES.symptom;

@@ -69,6 +69,7 @@ from app.services.health_service import HealthService
 from app.services.local_agents.medical_analyzer import MedicalAnalyzer
 from app.services.local_agents.history_summarizer import HistorySummarizer
 from app.services.local_agents.ollama_client import OllamaClient
+from app.services.local_agents.translator import LocalTranslator
 from app.services.metrics import MetricsCollector
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.notifications.providers.base import NotificationProvider
@@ -260,6 +261,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         ollama_client=ollama_client,
         record_repository=record_repo,
     )
+    translator = LocalTranslator(ollama_client=ollama_client)
 
     # Task queue
     task_queue = TaskQueue(db_client)
@@ -400,6 +402,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             vitals_repo=vitals_repo,
             rag_retriever=rag_retriever,
             rag_indexer=rag_indexer,
+            translator=translator,
         )
         workers.append(analysis_worker)
         worker_tasks.append(asyncio.create_task(analysis_worker.start()))
@@ -413,6 +416,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         patient_repo=patient_repo,
         trace_repo=trace_repo,
         rag_retriever=rag_retriever,
+        translator=translator,
     )
     workers.append(summary_worker)
     worker_tasks.append(asyncio.create_task(summary_worker.start()))
