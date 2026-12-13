@@ -108,6 +108,22 @@ class Settings(BaseSettings):
     ENABLE_TRACING: bool = False
     OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
 
+    # ── RAG Pipeline ──
+    RAG_ENABLED: bool = True
+    RAG_EMBEDDING_PROVIDER: Literal["fastembed", "lexical"] = "fastembed"
+    RAG_EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    RAG_CACHE_DIR: str = ".rag_cache"
+    RAG_EMBEDDING_THREADS: int = 2
+    RAG_CHUNK_SIZE_CHARS: int = 700
+    RAG_CHUNK_OVERLAP_CHARS: int = 100
+    RAG_MAX_PDF_PAGES: int = 20
+    RAG_TOP_K: int = 3
+    RAG_MAX_CONTEXT_CHARS: int = 1400
+    RAG_RETRIEVAL_TIMEOUT_MS: int = 250
+    RAG_CACHE_MAX_PATIENTS: int = 100
+    RAG_CACHE_TTL_SECONDS: int = 300
+    RAG_MIN_SIMILARITY: float = 0.25
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a list."""

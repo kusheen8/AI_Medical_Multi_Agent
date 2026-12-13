@@ -52,6 +52,7 @@ def test_settings() -> Settings:
         JWT_SECRET_KEY="test-jwt-secret-key-for-testing-only",
         FIELD_ENCRYPTION_KEY=_TEST_FERNET_KEY,
         REQUIRE_AUTH=False,
+        RAG_EMBEDDING_PROVIDER="lexical",
     )
 
 
@@ -63,6 +64,7 @@ def mock_collection() -> MagicMock:
     """Create a mock Motor collection with common async methods stubbed."""
     collection = MagicMock()
     collection.insert_one = AsyncMock()
+    collection.insert_many = AsyncMock()
     collection.find_one = AsyncMock()
     collection.find_one_and_update = AsyncMock()
     collection.delete_one = AsyncMock()

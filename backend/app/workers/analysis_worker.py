@@ -26,12 +26,15 @@ from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.trace_repository import TraceRepository
 from app.db.repositories.vitals_repository import VitalsRepository
 from app.models.alert import AlertStatus
+from app.models.rag import RetrievedChunk
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.local_agents.medical_analyzer import MedicalAnalyzer
 from app.services.metrics import MetricsCollector
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.queue.task_queue import TaskQueue
-from app.services.queue.task_schema import TaskType
+from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskType
+from app.services.rag.indexer import RagIndexer
+from app.services.rag.retriever import RagRetriever
 from app.services.risk_policy.policy_engine import PolicyEngine
 
 logger = structlog.get_logger(__name__)
@@ -72,6 +75,8 @@ class AnalysisWorker:
         alert_repo: AlertRepository | None = None,
         metrics: MetricsCollector | None = None,
         vitals_repo: VitalsRepository | None = None,
+        rag_retriever: RagRetriever | None = None,
+        rag_indexer: RagIndexer | None = None,
     ) -> None:
         self._worker_id = worker_id
         self._queue = queue
@@ -85,6 +90,8 @@ class AnalysisWorker:
         self._alert_repo = alert_repo
         self._metrics = metrics
         self._vitals_repo = vitals_repo
+        self._rag_retriever = rag_retriever
+        self._rag_indexer = rag_indexer
         self._running = False
         self._current_task: asyncio.Task[None] | None = None
         self._background_alert_tasks: set[asyncio.Task[None]] = set()
@@ -182,6 +189,43 @@ class AnalysisWorker:
         self._background_alert_tasks.add(alert_task)
         alert_task.add_done_callback(self._background_alert_tasks.discard)
 
+    async def _retrieve_context(self, patient_id: str, query: str) -> list[RetrievedChunk]:
+        """Safely retrieve local RAG context without impacting analysis reliability."""
+        if self._rag_retriever is None or not query.strip():
+            return []
+        try:
+            return await self._rag_retriever.retrieve(patient_id=patient_id, query=query)
+        except Exception as exc:
+            await logger.awarning(
+                "rag_retrieval_skipped",
+                worker_id=self._worker_id,
+                patient_id=patient_id,
+                error=str(exc),
+            )
+            return []
+
+    async def _schedule_record_reindex(self, patient_id: str, record_id: str) -> None:
+        """Enqueue low-priority RAG re-indexing after a medical record update."""
+        if self._rag_indexer is None and self._rag_retriever is None:
+            return
+        try:
+            await self._queue.enqueue(
+                TaskCreate(
+                    task_type=TaskType.RAG_INDEX,
+                    patient_id=patient_id,
+                    payload={"source_type": "medical_record", "record_id": record_id},
+                    priority=TaskPriority.LOW,
+                )
+            )
+        except Exception as exc:
+            await logger.awarning(
+                "rag_reindex_enqueue_failed",
+                worker_id=self._worker_id,
+                patient_id=patient_id,
+                record_id=record_id,
+                error=str(exc),
+            )
+
     async def _process_task(self, task_doc: dict[str, Any]) -> None:
         """Process a single symptom analysis task.
 
@@ -221,29 +265,52 @@ class AnalysisWorker:
                     )
                     vitals_history = vitals_page.get("items", [])
 
-                trace_data = await self._coordinator.generate_reasoning_trace(
+                trace_coro = self._coordinator.generate_reasoning_trace(
                     task_type="vitals_analysis",
                     patient_doc=patient_doc,
                     history_count=len(vitals_history),
                 )
+                if self._rag_retriever is not None:
+                    trace_data, retrieved_chunks = await asyncio.gather(
+                        trace_coro,
+                        self._retrieve_context(
+                            patient_id,
+                            "vitals blood pressure heart rate SpO2 temperature trend",
+                        ),
+                    )
+                else:
+                    trace_data = await trace_coro
+                    retrieved_chunks = []
+
                 trace_data["task_id"] = task_id
                 trace_data["patient_id"] = patient_id
                 trace_doc = await self._trace_repo.create_trace(trace_data)
                 trace_id = str(trace_doc["_id"])
 
-                result = await self._analyzer.analyze(
-                    trace=trace_data,
-                    patient_doc=patient_doc,
-                    vitals_history=vitals_history,
-                )
+                analyze_kwargs: dict[str, Any] = {
+                    "trace": trace_data,
+                    "patient_doc": patient_doc,
+                    "vitals_history": vitals_history,
+                }
+                if retrieved_chunks:
+                    analyze_kwargs["retrieved_context"] = retrieved_chunks
+                result = await self._analyzer.analyze(**analyze_kwargs)
                 alert_context = f"Vitals trend analysis ({len(vitals_history)} readings)"
             else:
-                # Step 2: Generate reasoning trace (cloud, no PHI)
-                trace_data = await self._coordinator.generate_reasoning_trace(
+                # Step 2: Run cloud coordinator + local RAG retrieval concurrently
+                trace_coro = self._coordinator.generate_reasoning_trace(
                     task_type="symptom_analysis",
                     patient_doc=patient_doc,
                     symptoms=symptoms,
                 )
+                if self._rag_retriever is not None and symptoms:
+                    trace_data, retrieved_chunks = await asyncio.gather(
+                        trace_coro,
+                        self._retrieve_context(patient_id, symptoms),
+                    )
+                else:
+                    trace_data = await trace_coro
+                    retrieved_chunks = []
 
                 # Step 3: Store reasoning trace
                 trace_data["task_id"] = task_id
@@ -251,12 +318,15 @@ class AnalysisWorker:
                 trace_doc = await self._trace_repo.create_trace(trace_data)
                 trace_id = str(trace_doc["_id"])
 
-                # Step 4: Execute local analysis (with PHI)
-                result = await self._analyzer.analyze(
-                    trace=trace_data,
-                    patient_doc=patient_doc,
-                    symptoms=symptoms,
-                )
+                # Step 4: Execute local analysis (with PHI + retrieved local context)
+                analyze_kwargs = {
+                    "trace": trace_data,
+                    "patient_doc": patient_doc,
+                    "symptoms": symptoms,
+                }
+                if retrieved_chunks:
+                    analyze_kwargs["retrieved_context"] = retrieved_chunks
+                result = await self._analyzer.analyze(**analyze_kwargs)
 
                 # Step 5: Update medical record with analysis results
                 records = await self._record_repo.list_by_patient_id(
@@ -272,6 +342,7 @@ class AnalysisWorker:
                             "risk_level": result.risk_level,
                         },
                     )
+                    await self._schedule_record_reindex(patient_id, record_id)
                 alert_context = symptoms
 
             # Step 5: Mark task done BEFORE dispatching caregiver notifications so external

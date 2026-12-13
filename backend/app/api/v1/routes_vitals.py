@@ -8,7 +8,8 @@ Provides:
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
+import structlog
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.api.v1.dependencies import (
     ensure_patient_exists,
@@ -18,8 +19,31 @@ from app.api.v1.dependencies import (
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.vitals_repository import VitalsRepository
 from app.models.vitals import VitalsCreate, VitalsResponse
+from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskType
+
+logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["vitals"])
+
+
+async def _enqueue_vitals_rag_index(request: Request, patient_id: str) -> None:
+    """Schedule non-blocking RAG vitals summary refresh."""
+    if not getattr(request.app.state, "rag_enabled", False):
+        return
+    task_queue = getattr(request.app.state, "task_queue", None)
+    if task_queue is None:
+        return
+    try:
+        await task_queue.enqueue(
+            TaskCreate(
+                task_type=TaskType.RAG_INDEX,
+                patient_id=patient_id,
+                payload={"source_type": "vitals_summary"},
+                priority=TaskPriority.LOW,
+            )
+        )
+    except Exception as exc:
+        await logger.awarning("rag_vitals_enqueue_failed", patient_id=patient_id, error=str(exc))
 
 
 @router.post(
@@ -31,6 +55,7 @@ router = APIRouter(prefix="/api/v1", tags=["vitals"])
 )
 async def create_vitals(
     vitals: VitalsCreate,
+    request: Request,
     patient_repo: PatientRepository = Depends(get_patient_repository),
     vitals_repo: VitalsRepository = Depends(get_vitals_repository),
 ) -> VitalsResponse:
@@ -39,6 +64,7 @@ async def create_vitals(
 
     doc = vitals.model_dump()
     created = await vitals_repo.create(doc)
+    await _enqueue_vitals_rag_index(request, vitals.patient_id)
 
     return VitalsResponse.from_mongo(created)
 

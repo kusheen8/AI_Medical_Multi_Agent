@@ -20,6 +20,7 @@ from app.db.repositories.idempotency_repository import IdempotencyRepository
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.policy_repository import PolicyRepository
+from app.db.repositories.rag_repository import RagRepository
 from app.db.repositories.trace_repository import TraceRepository
 from app.db.repositories.vitals_repository import VitalsRepository
 from app.services.queue.task_queue import TaskQueue
@@ -113,6 +114,12 @@ def get_appointment_repository(request: Request) -> AppointmentRepository:
     """Build an AppointmentRepository using the shared DB client."""
     db_client: AsyncMongoClient = request.app.state.db_client
     return AppointmentRepository(db_client)
+
+
+def get_rag_repository(request: Request) -> RagRepository:
+    """Build a RagRepository using the shared DB client."""
+    db_client: AsyncMongoClient = request.app.state.db_client
+    return RagRepository(db_client)
 
 
 def get_chat_repository(request: Request) -> ChatRepository:

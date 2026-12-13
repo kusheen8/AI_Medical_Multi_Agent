@@ -15,11 +15,13 @@ Error handling:
 
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Sequence
 
 import structlog
 
+from app.models.rag import RetrievedChunk
 from app.services.local_agents.ollama_client import OllamaClient
+from app.services.rag.prompt_formatter import format_retrieved_context
 
 logger = structlog.get_logger(__name__)
 
@@ -41,15 +43,19 @@ class AnalysisResult:
     recommendations: list[str] = field(default_factory=list)
     analysis_text: str = ""
     raw_response: str = ""
+    sources: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to JSON-serializable dict."""
-        return {
+        data: dict[str, Any] = {
             "entities": self.entities,
             "risk_level": self.risk_level,
             "recommendations": self.recommendations,
             "analysis_text": self.analysis_text,
         }
+        if self.sources:
+            data["sources"] = self.sources
+        return data
 
 
 # ── Prompt Template ──────────────────────────────────────────────────────
@@ -125,6 +131,7 @@ class MedicalAnalyzer:
         patient_doc: dict[str, Any],
         symptoms: str | None = None,
         vitals_history: list[dict[str, Any]] | None = None,
+        retrieved_context: Sequence[RetrievedChunk] | None = None,
     ) -> AnalysisResult:
         """Execute a reasoning trace against patient data for symptom analysis.
 
@@ -141,6 +148,7 @@ class MedicalAnalyzer:
             OllamaTimeoutError: If inference exceeds timeout.
         """
         raw_instructions = str(trace.get("instructions") or "")
+        rag_block, citations = format_retrieved_context(retrieved_context)
         # Build prompt with full PHI context (local only)
         if vitals_history:
             # Format vitals history for the prompt
@@ -173,10 +181,16 @@ class MedicalAnalyzer:
                 symptoms=symptoms or "None reported",
             )
 
+        if rag_block:
+            user_prompt = (
+                f"{user_prompt}\n\nRelevant Historical Records (Retrieved Locally):\n{rag_block}"
+            )
+
         await logger.ainfo(
             "medical_analysis_started",
             patient_id=str(patient_doc.get("_id", "unknown")),
             symptoms_length=len(symptoms or ""),
+            rag_chunks=len(citations),
         )
 
         # Invoke local LLM with structured JSON output
@@ -189,6 +203,8 @@ class MedicalAnalyzer:
 
         # Parse response
         result = self._parse_response(raw_response)
+        if citations:
+            result.sources = citations
 
         await logger.ainfo(
             "medical_analysis_completed",

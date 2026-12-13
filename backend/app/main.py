@@ -44,6 +44,7 @@ from app.api.v1.routes_doctors import router as doctors_router
 from app.api.v1.routes_health import router as health_router
 from app.api.v1.routes_metrics import router as metrics_router
 from app.api.v1.routes_patients import router as patients_router
+from app.api.v1.routes_rag import router as rag_router
 from app.api.v1.routes_records import router as records_router
 from app.api.v1.routes_vitals import router as vitals_router
 from app.api.v1.routes_webhooks import router as webhooks_router
@@ -59,6 +60,7 @@ from app.db.repositories.alert_repository import AlertRepository
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.policy_repository import PolicyRepository
+from app.db.repositories.rag_repository import RagRepository
 from app.db.repositories.trace_repository import TraceRepository
 from app.db.repositories.vitals_repository import VitalsRepository
 from app.services.circuit_breaker import get_circuit_breaker
@@ -79,8 +81,12 @@ from app.services.notifications.providers.sms_provider import TwilioSMSProvider
 from app.services.privacy_filter import PrivacyFilter
 from app.services.queue.dlq_manager import DLQManager
 from app.services.queue.task_queue import TaskQueue
+from app.services.rag.embeddings import LocalEmbeddingService
+from app.services.rag.indexer import RagIndexer
+from app.services.rag.retriever import RagRetriever
 from app.services.risk_policy.policy_engine import PolicyEngine
 from app.workers.analysis_worker import AnalysisWorker
+from app.workers.rag_worker import RagIndexingWorker
 from app.workers.summarization_worker import SummarizationWorker
 
 logger = structlog.get_logger(__name__)
@@ -186,6 +192,12 @@ async def _create_indexes(db_client: AsyncMongoClient) -> None:
         blacklist_col = db_client.get_collection("token_blacklist")
         await blacklist_col.create_index("jti", unique=True)
         await blacklist_col.create_index("expires_at", expireAfterSeconds=0)
+
+        # RAG chunks indexes
+        rag_col = db_client.get_collection("rag_chunks")
+        await rag_col.create_index([("patient_id", 1), ("source_id", 1), ("chunk_index", 1)])
+        await rag_col.create_index("source_id")
+        await rag_col.create_index("scope")
 
         await logger.ainfo("mongodb_indexes_created")
     except Exception:
@@ -335,11 +347,43 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         circuit_breaker_timeout=cb_timeout,
     )
 
+    # ── RAG Pipeline (Local CPU ONNX + Hybrid Cache) ──
+    rag_retriever: RagRetriever | None = None
+    rag_indexer: RagIndexer | None = None
+    rag_warmup_task: asyncio.Task[bool] | None = None
+    app.state.rag_enabled = bool(settings.RAG_ENABLED)
+
+    if settings.RAG_ENABLED:
+        rag_repo = RagRepository(db_client)
+        rag_cb = get_circuit_breaker("rag_embeddings", cb_threshold, cb_timeout)
+        rag_embeddings = LocalEmbeddingService(settings=settings, circuit_breaker=rag_cb)
+        rag_retriever = RagRetriever(
+            rag_repo=rag_repo,
+            embedding_service=rag_embeddings,
+            settings=settings,
+            metrics=metrics_collector,
+        )
+        rag_indexer = RagIndexer(
+            rag_repo=rag_repo,
+            embedding_service=rag_embeddings,
+            retriever=rag_retriever,
+            settings=settings,
+            metrics=metrics_collector,
+        )
+        app.state.rag_retriever = rag_retriever
+        app.state.rag_indexer = rag_indexer
+        app.state.rag_embedding_service = rag_embeddings
+        if settings.RAG_EMBEDDING_PROVIDER == "fastembed":
+            rag_warmup_task = asyncio.create_task(rag_embeddings.warmup())
+    else:
+        app.state.rag_retriever = None
+        app.state.rag_indexer = None
+
     # ── Start worker pool ──
     worker_tasks: list[asyncio.Task[None]] = []
-    workers: list[AnalysisWorker | SummarizationWorker] = []
+    workers: list[AnalysisWorker | SummarizationWorker | RagIndexingWorker] = []
 
-    # Analysis workers (with Phase 4 alert hooks)
+    # Analysis workers (with Phase 4 alert hooks & parallel RAG retrieval)
     for i in range(settings.WORKER_CONCURRENCY):
         analysis_worker = AnalysisWorker(
             worker_id=f"analysis-{i}",
@@ -354,6 +398,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             alert_repo=alert_repo,
             metrics=metrics_collector,
             vitals_repo=vitals_repo,
+            rag_retriever=rag_retriever,
+            rag_indexer=rag_indexer,
         )
         workers.append(analysis_worker)
         worker_tasks.append(asyncio.create_task(analysis_worker.start()))
@@ -366,14 +412,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         summarizer=summarizer,
         patient_repo=patient_repo,
         trace_repo=trace_repo,
+        rag_retriever=rag_retriever,
     )
     workers.append(summary_worker)
     worker_tasks.append(asyncio.create_task(summary_worker.start()))
+
+    # RAG background indexing worker (1 instance when RAG enabled)
+    if rag_indexer is not None:
+        rag_worker = RagIndexingWorker(
+            worker_id="rag-indexer-0",
+            queue=task_queue,
+            indexer=rag_indexer,
+            record_repo=record_repo,
+            vitals_repo=vitals_repo,
+        )
+        workers.append(rag_worker)
+        worker_tasks.append(asyncio.create_task(rag_worker.start()))
 
     await logger.ainfo(
         "worker_pool_started",
         analysis_workers=settings.WORKER_CONCURRENCY,
         summarization_workers=1,
+        rag_workers=1 if rag_indexer is not None else 0,
     )
 
     await logger.ainfo("app_started")
@@ -382,6 +442,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # ── Shutdown ──
     await logger.ainfo("app_shutting_down")
+
+    if rag_warmup_task is not None and not rag_warmup_task.done():
+        rag_warmup_task.cancel()
+        await asyncio.gather(rag_warmup_task, return_exceptions=True)
 
     # Stop all workers gracefully
     for active_worker in workers:
@@ -453,6 +517,7 @@ def create_app() -> FastAPI:
     app.include_router(doctors_router)
     app.include_router(appointments_router)
     app.include_router(chats_router)
+    app.include_router(rag_router)
     # Phase 4 routers
     app.include_router(alerts_router)
     app.include_router(webhooks_router)

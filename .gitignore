@@ -44,3 +44,7 @@ htmlcov/
 # ── Build & Artifacts ──
 *.whl
 *.tar.gz
+
+# ── RAG Model Cache ──
+.rag_cache/
+fastembed_cache/

@@ -11,7 +11,7 @@ Provides:
 from typing import Any
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.v1.dependencies import get_medical_record_repository, get_patient_repository
 from app.db.exceptions import NotFoundError
@@ -22,10 +22,36 @@ from app.models.medical_record import (
     MedicalRecordResponse,
     MedicalRecordUpdate,
 )
+from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskType
 
 logger = structlog.get_logger(__name__)
 
 router = APIRouter(tags=["records"])
+
+
+async def _enqueue_record_rag_index(request: Request, patient_id: str, record_id: str) -> None:
+    """Schedule non-blocking RAG indexing for a created/updated medical record."""
+    if not getattr(request.app.state, "rag_enabled", False):
+        return
+    task_queue = getattr(request.app.state, "task_queue", None)
+    if task_queue is None:
+        return
+    try:
+        await task_queue.enqueue(
+            TaskCreate(
+                task_type=TaskType.RAG_INDEX,
+                patient_id=patient_id,
+                payload={"source_type": "medical_record", "record_id": record_id},
+                priority=TaskPriority.LOW,
+            )
+        )
+    except Exception as exc:
+        await logger.awarning(
+            "rag_record_enqueue_failed",
+            patient_id=patient_id,
+            record_id=record_id,
+            error=str(exc),
+        )
 
 
 @router.post(
@@ -37,6 +63,7 @@ router = APIRouter(tags=["records"])
 )
 async def create_record(
     record: MedicalRecordCreate,
+    request: Request,
     record_repo: MedicalRecordRepository = Depends(get_medical_record_repository),
     patient_repo: PatientRepository = Depends(get_patient_repository),
 ) -> MedicalRecordResponse:
@@ -58,6 +85,7 @@ async def create_record(
         )
 
     created = await record_repo.create(doc)
+    await _enqueue_record_rag_index(request, record.patient_id, str(created["_id"]))
     return MedicalRecordResponse.from_mongo(created)
 
 
@@ -114,6 +142,7 @@ async def list_patient_records(
 async def update_record(
     record_id: str,
     update: MedicalRecordUpdate,
+    request: Request,
     record_repo: MedicalRecordRepository = Depends(get_medical_record_repository),
 ) -> MedicalRecordResponse:
     """Update an existing medical record."""
@@ -127,4 +156,6 @@ async def update_record(
         )
 
     updated = await record_repo.update(record_id, update_data)
+    if updated.get("patient_id"):
+        await _enqueue_record_rag_index(request, str(updated["patient_id"]), str(updated["_id"]))
     return MedicalRecordResponse.from_mongo(updated)

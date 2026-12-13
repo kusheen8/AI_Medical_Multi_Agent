@@ -16,12 +16,14 @@ Design:
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Sequence
 
 import structlog
 
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
+from app.models.rag import RetrievedChunk
 from app.services.local_agents.ollama_client import OllamaClient
+from app.services.rag.prompt_formatter import format_retrieved_context
 
 logger = structlog.get_logger(__name__)
 
@@ -45,16 +47,20 @@ class TimelineSummary:
     record_count: int = 0
     date_range: dict[str, str] = field(default_factory=dict)
     raw_response: str = ""
+    sources: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to JSON-serializable dict."""
-        return {
+        data: dict[str, Any] = {
             "key_events": self.key_events,
             "patterns": self.patterns,
             "clinical_context": self.clinical_context,
             "record_count": self.record_count,
             "date_range": self.date_range,
         }
+        if self.sources:
+            data["sources"] = self.sources
+        return data
 
 
 class InsufficientDataError(Exception):
@@ -125,6 +131,7 @@ class HistorySummarizer:
         patient_doc: dict[str, Any],
         patient_id: str,
         date_range: dict[str, str] | None = None,
+        retrieved_context: Sequence[RetrievedChunk] | None = None,
     ) -> TimelineSummary:
         """Execute a reasoning trace for longitudinal history analysis.
 
@@ -156,6 +163,7 @@ class HistorySummarizer:
         date_range_str = self._format_date_range(date_range, records)
         raw_instructions = str(trace.get("instructions") or "Summarize the medical history.")
         concise_instructions = raw_instructions[:600]
+        rag_block, citations = format_retrieved_context(retrieved_context)
 
         user_prompt = _SUMMARIZER_USER_PROMPT.format(
             instructions=concise_instructions,
@@ -167,11 +175,14 @@ class HistorySummarizer:
             date_range=date_range_str,
             records_summary=records_summary,
         )
+        if rag_block:
+            user_prompt = f"{user_prompt}\n\nRelevant Supplemental Documents (Retrieved Locally):\n{rag_block}"
 
         await logger.ainfo(
             "history_summarization_started",
             patient_id=patient_id,
             record_count=len(records),
+            rag_chunks=len(citations),
         )
 
         # Invoke local LLM with structured JSON output
@@ -184,6 +195,8 @@ class HistorySummarizer:
 
         # Parse response
         result = self._parse_response(raw_response, len(records), date_range)
+        if citations:
+            result.sources = citations
 
         await logger.ainfo(
             "history_summarization_completed",

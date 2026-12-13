@@ -30,6 +30,7 @@ class TaskType(str, Enum):
     SYMPTOM_ANALYSIS = "symptom_analysis"
     HISTORY_SUMMARIZATION = "history_summarization"
     VITALS_ANALYSIS = "vitals_analysis"
+    RAG_INDEX = "rag_index"
 
 
 class TaskPriority(int, Enum):

@@ -29,6 +29,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY --chown=appuser:appgroup app ./app
 COPY --chown=appuser:appgroup pyproject.toml ./pyproject.toml
 
+# Persistent local cache for FastEmbed ONNX models (appuser has --no-create-home)
+RUN mkdir -p /app/.rag_cache && chown -R appuser:appgroup /app/.rag_cache
+ENV FASTEMBED_CACHE_PATH=/app/.rag_cache \
+    RAG_CACHE_DIR=/app/.rag_cache
+
 # Switch to non-root user
 USER appuser
 

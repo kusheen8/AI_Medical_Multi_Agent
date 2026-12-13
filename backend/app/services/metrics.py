@@ -102,6 +102,28 @@ class MetricsCollector:
         """
         self._histograms["queue_processing_latency_ms"].append(latency_ms)
 
+    def record_rag_retrieval(self, latency_ms: float) -> None:
+        """Record RAG retrieval latency in milliseconds."""
+        self._counters["rag_retrievals_total"] += 1
+        self._histograms["rag_retrieval_latency_ms"].append(latency_ms)
+
+    def record_rag_cache_hit(self) -> None:
+        """Record an in-memory per-patient RAG cache hit."""
+        self._counters["rag_cache_hits_total"] += 1
+
+    def record_rag_cache_miss(self) -> None:
+        """Record an in-memory per-patient RAG cache miss."""
+        self._counters["rag_cache_misses_total"] += 1
+
+    def record_rag_lexical_fallback(self) -> None:
+        """Record a fallback from dense+lexical to lexical-only RAG retrieval."""
+        self._counters["rag_fallback_lexical_total"] += 1
+
+    def record_rag_indexed(self, chunk_count: int) -> None:
+        """Record indexed RAG documents and chunks."""
+        self._counters["rag_index_documents_total"] += 1
+        self._counters["rag_index_chunks_total"] += chunk_count
+
     # ── Query Methods ────────────────────────────────────────────────────
 
     def get_delivery_success_rate(self, channel: str | None = None) -> float:

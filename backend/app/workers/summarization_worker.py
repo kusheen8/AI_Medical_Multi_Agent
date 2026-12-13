@@ -17,10 +17,12 @@ import structlog
 
 from app.db.repositories.patient_repository import PatientRepository
 from app.db.repositories.trace_repository import TraceRepository
+from app.models.rag import RetrievedChunk
 from app.services.coordinator.groq_coordinator import GroqCoordinator
 from app.services.local_agents.history_summarizer import HistorySummarizer
 from app.services.queue.task_queue import TaskQueue
 from app.services.queue.task_schema import TaskType
+from app.services.rag.retriever import RagRetriever
 
 logger = structlog.get_logger(__name__)
 
@@ -46,6 +48,7 @@ class SummarizationWorker:
         summarizer: HistorySummarizer,
         patient_repo: PatientRepository,
         trace_repo: TraceRepository,
+        rag_retriever: RagRetriever | None = None,
     ) -> None:
         self._worker_id = worker_id
         self._queue = queue
@@ -53,6 +56,7 @@ class SummarizationWorker:
         self._summarizer = summarizer
         self._patient_repo = patient_repo
         self._trace_repo = trace_repo
+        self._rag_retriever = rag_retriever
         self._running = False
 
     async def start(self) -> None:
@@ -96,6 +100,21 @@ class SummarizationWorker:
         self._running = False
         await logger.ainfo("summarization_worker_stopping", worker_id=self._worker_id)
 
+    async def _retrieve_context(self, patient_id: str, query: str) -> list[RetrievedChunk]:
+        """Safely retrieve supplemental RAG chunks for longitudinal summarization."""
+        if self._rag_retriever is None or not query.strip():
+            return []
+        try:
+            return await self._rag_retriever.retrieve(patient_id=patient_id, query=query)
+        except Exception as exc:
+            await logger.awarning(
+                "summarization_rag_retrieval_skipped",
+                worker_id=self._worker_id,
+                patient_id=patient_id,
+                error=str(exc),
+            )
+            return []
+
     async def _process_task(self, task_doc: dict[str, Any]) -> None:
         """Process a single history summarization task.
 
@@ -124,12 +143,24 @@ class SummarizationWorker:
             # Step 1: Fetch patient
             patient_doc = await self._patient_repo.get_by_id(patient_id)
 
-            # Step 2: Generate reasoning trace (cloud, no PHI)
-            trace_data = await self._coordinator.generate_reasoning_trace(
+            # Step 2: Run cloud coordinator + local RAG retrieval concurrently
+            trace_coro = self._coordinator.generate_reasoning_trace(
                 task_type="history_summarization",
                 patient_doc=patient_doc,
                 date_range=date_range,
             )
+            if self._rag_retriever is not None:
+                rag_query = (
+                    f"medical history summary attachment lab report vitals "
+                    f"{' '.join(patient_doc.get('conditions', []))}"
+                ).strip()
+                trace_data, retrieved_chunks = await asyncio.gather(
+                    trace_coro,
+                    self._retrieve_context(patient_id, rag_query),
+                )
+            else:
+                trace_data = await trace_coro
+                retrieved_chunks = []
 
             # Step 3: Store reasoning trace
             trace_data["task_id"] = task_id
@@ -138,12 +169,15 @@ class SummarizationWorker:
             trace_id = str(trace_doc["_id"])
 
             # Step 4: Execute local summarization (with PHI)
-            summary = await self._summarizer.summarize(
-                trace=trace_data,
-                patient_doc=patient_doc,
-                patient_id=patient_id,
-                date_range=date_range,
-            )
+            summarize_kwargs: dict[str, Any] = {
+                "trace": trace_data,
+                "patient_doc": patient_doc,
+                "patient_id": patient_id,
+                "date_range": date_range,
+            }
+            if retrieved_chunks:
+                summarize_kwargs["retrieved_context"] = retrieved_chunks
+            summary = await self._summarizer.summarize(**summarize_kwargs)
 
             # Step 5: Mark task done
             await self._queue.mark_done(
