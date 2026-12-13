@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { LANGS } from "../constants/i18n";
-import { COLORS } from "../constants/theme";
-import { DOCTORS, RECORDS, APPOINTMENTS } from "../data/mockData";
+import { AGENT_KEYS, COLORS } from "../constants/theme";
+import { AGENT_RESPONSES, DOCTORS, RECORDS, APPOINTMENTS } from "../data/mockData";
 import {
   authApi,
   patientsApi,
@@ -9,9 +9,12 @@ import {
   healthApi,
   doctorsApi,
   appointmentsApi,
+  chatsApi,
+  analysisApi,
   tokenStore,
   loginDemoAccount,
 } from "../services/apiService";
+import { getGroqResponse } from "../services/groqService";
 import { AppContext } from "./AppContextDef";
 import { calculateAgeFromDob, isPatientElderly } from "../utils/ageUtils";
 
@@ -99,6 +102,67 @@ function mapAppointmentDoc(a) {
     type: a.consultation_type || "Video",
     status: a.status || "scheduled",
   };
+}
+
+function getChatScopeKey(user) {
+  if (user?.patientDbId) return `patient:${user.patientDbId}`;
+  if (user?.backendId) return `user:${user.backendId}`;
+  const fallbackId = user?.id || "guest";
+  const fallbackName = user?.name || "anon";
+  return `local:${fallbackId}:${fallbackName}`;
+}
+
+function getChatStorageKey(scopeKey) {
+  return `care_chats_v1::${scopeKey}`;
+}
+
+function normalizeStoredMessage(msg, fallbackAgent) {
+  if (!msg || typeof msg !== "object" || typeof msg.text !== "string" || !msg.text.trim()) {
+    return null;
+  }
+  return {
+    id: msg.id || undefined,
+    clientId: msg.clientId || msg.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    role: msg.role === "user" ? "user" : "ai",
+    agent: msg.agent || fallbackAgent || "symptom",
+    text: msg.text,
+    source: msg.source || undefined,
+    taskId: msg.taskId || undefined,
+    createdAt: msg.createdAt || new Date().toISOString(),
+    pending: false,
+  };
+}
+
+function loadChatsFromLS(scopeKey) {
+  const raw = getLS(getChatStorageKey(scopeKey), {});
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const cleaned = {};
+  for (const [agentKey, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) continue;
+    const valid = list.map((m) => normalizeStoredMessage(m, agentKey)).filter(Boolean);
+    if (valid.length > 0) {
+      cleaned[agentKey] = valid;
+    }
+  }
+  return cleaned;
+}
+
+function saveChatsToLS(scopeKey, byAgent) {
+  const serializable = {};
+  for (const [agentKey, list] of Object.entries(byAgent || {})) {
+    if (!Array.isArray(list) || list.length === 0) continue;
+    serializable[agentKey] = list.map((m) => ({
+      id: m.id,
+      clientId: m.clientId,
+      role: m.role,
+      agent: m.agent || agentKey,
+      text: m.text,
+      source: m.source,
+      taskId: m.taskId,
+      createdAt: m.createdAt,
+    }));
+  }
+  setLS(getChatStorageKey(scopeKey), serializable);
 }
 
 export function AppProvider({ children }) {
@@ -226,7 +290,14 @@ export function AppProvider({ children }) {
   );
 
   // Chat/AI State
-  const [activeAgent, setActiveAgent] = useState("symptom");
+  const [activeAgent, setActiveAgent] = useState(() => {
+    const saved = getSS("care_active_agent", "symptom");
+    return AGENT_KEYS.includes(saved) ? saved : "symptom";
+  });
+  useEffect(() => {
+    setSS("care_active_agent", activeAgent);
+  }, [activeAgent]);
+
   const [agentStatus, setAgentStatus] = useState({
     symptom: "online",
     cardio: "online",
@@ -235,6 +306,32 @@ export function AppProvider({ children }) {
     diet: "online",
     mental: "online",
   });
+
+  const chatScopeKey = getChatScopeKey(userData);
+  const chatScopeKeyRef = useRef(chatScopeKey);
+  chatScopeKeyRef.current = chatScopeKey;
+
+  const [chatStore, setChatStore] = useState(() => ({
+    scopeKey: chatScopeKey,
+    byAgent: loadChatsFromLS(chatScopeKey),
+  }));
+  const [chatsLoading, setChatsLoading] = useState(false);
+  const [chatTypingByAgent, setChatTypingByAgent] = useState({});
+  const [chatTaskStatusByAgent, setChatTaskStatusByAgent] = useState({});
+  const clearedAgentsGenRef = useRef({});
+
+  useEffect(() => {
+    setChatStore((prev) => {
+      if (prev.scopeKey === chatScopeKey) return prev;
+      return {
+        scopeKey: chatScopeKey,
+        byAgent: loadChatsFromLS(chatScopeKey),
+      };
+    });
+  }, [chatScopeKey]);
+
+  const messagesByAgent =
+    chatStore.scopeKey === chatScopeKey ? chatStore.byAgent : loadChatsFromLS(chatScopeKey);
 
   // Dashboard state
   const [selSymptoms, setSelSymptoms] = useState([]);
@@ -249,6 +346,261 @@ export function AppProvider({ children }) {
 
   const T = LANGS[lang].t;
   const isRTL = LANGS[lang].rtl;
+
+  const syncChats = useCallback(async (patientId) => {
+    if (!patientId) return;
+    const expectedScope = `patient:${patientId}`;
+    const clearSnapshot = { ...clearedAgentsGenRef.current };
+    setChatsLoading(true);
+    try {
+      const items = await chatsApi.listAllForPatient(patientId);
+      if (chatScopeKeyRef.current !== expectedScope) return;
+
+      const grouped = {};
+      for (const item of items) {
+        const key = item.agent_key;
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push({
+          id: item.id,
+          clientId: item.id,
+          role: item.role,
+          agent: key,
+          text: item.text,
+          source: item.source || undefined,
+          taskId: item.task_id || undefined,
+          createdAt: item.created_at,
+          pending: false,
+        });
+      }
+
+      setChatStore((prev) => {
+        if (prev.scopeKey !== expectedScope) return prev;
+        const nextByAgent = {};
+        const allKeys = new Set([...Object.keys(grouped), ...Object.keys(prev.byAgent || {})]);
+        for (const key of allKeys) {
+          const clearedDuringSync =
+            (clearedAgentsGenRef.current[key] || 0) !== (clearSnapshot[key] || 0);
+          const prevList = prev.byAgent?.[key] || [];
+          const pendingUnsaved = prevList.filter((m) => m.pending);
+
+          if (clearedDuringSync) {
+            if (prevList.length > 0) nextByAgent[key] = prevList;
+            continue;
+          }
+
+          const serverList = grouped[key] || [];
+          const serverIds = new Set(serverList.map((m) => m.id));
+          const merged = [...serverList];
+          for (const pm of pendingUnsaved) {
+            if (!pm.id || !serverIds.has(pm.id)) {
+              merged.push(pm);
+            }
+          }
+          if (merged.length > 0) {
+            nextByAgent[key] = merged;
+          }
+        }
+        saveChatsToLS(expectedScope, nextByAgent);
+        return { scopeKey: expectedScope, byAgent: nextByAgent };
+      });
+    } catch {
+      // Backend unreachable — keep localStorage cache
+    } finally {
+      if (chatScopeKeyRef.current === expectedScope) {
+        setChatsLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (backendOnline && userData?.patientDbId) {
+      syncChats(userData.patientDbId);
+    }
+  }, [backendOnline, userData?.patientDbId, syncChats]);
+
+  const appendChatMessage = useCallback(
+    (agentKey, msg) => {
+      const targetScope = chatScopeKeyRef.current;
+      const patientDbId = userData?.patientDbId;
+      const canPersistRemote = Boolean(
+        backendOnline && patientDbId && targetScope === `patient:${patientDbId}`
+      );
+      const clientId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const entry = {
+        clientId,
+        role: msg.role === "user" ? "user" : "ai",
+        agent: agentKey,
+        text: msg.text,
+        source: msg.source || undefined,
+        taskId: msg.taskId || undefined,
+        createdAt: new Date().toISOString(),
+        pending: canPersistRemote,
+      };
+
+      setChatStore((prev) => {
+        const base = prev.scopeKey === targetScope ? prev.byAgent : loadChatsFromLS(targetScope);
+        const existing = base[agentKey] || [];
+        const nextByAgent = { ...base, [agentKey]: [...existing, entry] };
+        saveChatsToLS(targetScope, nextByAgent);
+        return { scopeKey: targetScope, byAgent: nextByAgent };
+      });
+
+      if (canPersistRemote) {
+        chatsApi
+          .create({
+            patient_id: patientDbId,
+            agent_key: agentKey,
+            role: entry.role,
+            text: entry.text,
+            source: entry.source || null,
+            task_id: entry.taskId || null,
+          })
+          .then((saved) => {
+            if (!saved) return;
+            setChatStore((prev) => {
+              if (prev.scopeKey !== targetScope) return prev;
+              const list = prev.byAgent[agentKey];
+              if (!Array.isArray(list)) return prev;
+              const updatedList = list.map((m) =>
+                m.clientId === clientId
+                  ? {
+                      ...m,
+                      id: saved.id,
+                      createdAt: saved.created_at || m.createdAt,
+                      pending: false,
+                    }
+                  : m
+              );
+              const nextByAgent = { ...prev.byAgent, [agentKey]: updatedList };
+              saveChatsToLS(targetScope, nextByAgent);
+              return { scopeKey: targetScope, byAgent: nextByAgent };
+            });
+          })
+          .catch(() => {
+            setChatStore((prev) => {
+              if (prev.scopeKey !== targetScope) return prev;
+              const list = prev.byAgent[agentKey];
+              if (!Array.isArray(list)) return prev;
+              const updatedList = list.map((m) =>
+                m.clientId === clientId ? { ...m, pending: false } : m
+              );
+              const nextByAgent = { ...prev.byAgent, [agentKey]: updatedList };
+              saveChatsToLS(targetScope, nextByAgent);
+              return { scopeKey: targetScope, byAgent: nextByAgent };
+            });
+          });
+      }
+
+      return entry;
+    },
+    [backendOnline, userData?.patientDbId]
+  );
+
+  const clearChatSession = useCallback(
+    async (agentKey) => {
+      const targetScope = chatScopeKeyRef.current;
+      clearedAgentsGenRef.current[agentKey] =
+        (clearedAgentsGenRef.current[agentKey] || 0) + 1;
+
+      setChatStore((prev) => {
+        const base = prev.scopeKey === targetScope ? prev.byAgent : loadChatsFromLS(targetScope);
+        const nextByAgent = { ...base };
+        delete nextByAgent[agentKey];
+        saveChatsToLS(targetScope, nextByAgent);
+        return { scopeKey: targetScope, byAgent: nextByAgent };
+      });
+
+      const patientDbId = userData?.patientDbId;
+      if (backendOnline && patientDbId && targetScope === `patient:${patientDbId}`) {
+        await chatsApi.clearForPatient(patientDbId, agentKey).catch(() => null);
+      }
+    },
+    [backendOnline, userData?.patientDbId]
+  );
+
+  const sendCareAssistantMessage = useCallback(
+    async (userMsg, agentKey = "symptom") => {
+      const trimmed = String(userMsg || "").trim();
+      if (!trimmed) return;
+
+      appendChatMessage(agentKey, { role: "user", text: trimmed });
+      setChatTypingByAgent((prev) => ({ ...prev, [agentKey]: true }));
+      setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: null }));
+      setAgentStatus((prev) => ({ ...prev, [agentKey]: "processing" }));
+
+      const patientDbId = userData?.patientDbId || userData?.backendId;
+
+      try {
+        if (backendOnline && patientDbId && ollamaAvailable) {
+          try {
+            setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "queued" }));
+            const promptWithFocus = `[Specialist Focus: ${T.agents[agentKey]?.name || agentKey}] ${trimmed}`;
+            const { task_id } = await analysisApi.submitSymptoms(patientDbId, promptWithFocus);
+            setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "processing" }));
+
+            const finalTask = await analysisApi.pollUntilDone(task_id, {
+              onProgress: (task) =>
+                setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: task.status })),
+              intervalMs: 1500,
+              ollamaTimeoutMs: 60000,
+              maxMs: 180000,
+            });
+
+            setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: null }));
+
+            if (finalTask.status === "completed" && finalTask.result) {
+              const result = finalTask.result;
+              const aiText = [
+                result.analysis_text || "Analysis complete.",
+                result.recommendations?.length
+                  ? `\n\n**Recommendations:**\n${result.recommendations.map((r) => `- ${r}`).join("\n")}`
+                  : "",
+                result.risk_level
+                  ? `\n\n**Risk Level:** ${result.risk_level.toUpperCase()}`
+                  : "",
+              ]
+                .join("")
+                .trim();
+
+              appendChatMessage(agentKey, {
+                role: "ai",
+                source: "Local Privacy Model",
+                taskId: task_id,
+                text: aiText || "Analysis complete. Please consult your clinician for a detailed review.",
+              });
+              return;
+            }
+          } catch (err) {
+            console.warn("[Chat] Backend analysis failed, using fallback:", err.message);
+            setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: null }));
+          }
+        }
+
+        setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "cloud_fallback" }));
+        try {
+          const aiResponse = await getGroqResponse(agentKey, trimmed, userData);
+          appendChatMessage(agentKey, {
+            role: "ai",
+            source: "Cloud Assistant",
+            text: aiResponse,
+          });
+        } catch {
+          appendChatMessage(agentKey, {
+            role: "ai",
+            source: "Offline Guidance",
+            text:
+              AGENT_RESPONSES[agentKey]?.[0] ||
+              "I'm unable to complete this request right now. Please try again or contact your clinician.",
+          });
+        }
+      } finally {
+        setChatTypingByAgent((prev) => ({ ...prev, [agentKey]: false }));
+        setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: null }));
+        setAgentStatus((prev) => ({ ...prev, [agentKey]: "online" }));
+      }
+    },
+    [backendOnline, ollamaAvailable, userData, T, appendChatMessage]
+  );
 
   const syncDoctors = useCallback(async () => {
     try {
@@ -617,6 +969,17 @@ export function AppProvider({ children }) {
     }
     tokenStore.clear();
     setElderlyOverride(null);
+    setActiveAgent("symptom");
+    setChatTypingByAgent({});
+    setChatTaskStatusByAgent({});
+    setAgentStatus({
+      symptom: "online",
+      cardio: "online",
+      pharma: "online",
+      triage: "online",
+      diet: "online",
+      mental: "online",
+    });
     setUserData(DEFAULT_USER_DATA);
     setIsAuthenticated(false);
     setUserRole("patient");
@@ -668,6 +1031,14 @@ export function AppProvider({ children }) {
     setActiveAgent,
     agentStatus,
     setAgentStatus,
+    messagesByAgent,
+    chatsLoading,
+    chatTypingByAgent,
+    chatTaskStatusByAgent,
+    appendChatMessage,
+    clearChatSession,
+    sendCareAssistantMessage,
+    syncChats,
     selSymptoms,
     setSelSymptoms,
     sidebarOpen,

@@ -227,6 +227,38 @@ export const appointmentsApi = {
     apiFetch(`/api/v1/appointments/${appointmentId}`, { method: "DELETE" }),
 };
 
+// ── Care Assistant Chats API ─────────────────────────────────────────────
+
+export const chatsApi = {
+  listForPatient: (patientId, agentKey = null, page = 1, pageSize = 100) => {
+    const qs = new URLSearchParams({ page, page_size: pageSize });
+    if (agentKey) qs.set("agent_key", agentKey);
+    return apiFetch(`/api/v1/patients/${patientId}/chats?${qs}`);
+  },
+  listAllForPatient: async (patientId, agentKey = null) => {
+    const first = await chatsApi.listForPatient(patientId, agentKey, 1, 100);
+    const items = [...(first?.items || [])];
+    const totalPages = first?.pages || 1;
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await chatsApi.listForPatient(patientId, agentKey, page, 100);
+      if (Array.isArray(next?.items)) {
+        items.push(...next.items);
+      }
+    }
+    return items;
+  },
+  create: (data) =>
+    apiFetch("/api/v1/chats", { method: "POST", body: JSON.stringify(data) }),
+  clearForPatient: (patientId, agentKey = null) => {
+    const qs = new URLSearchParams();
+    if (agentKey) qs.set("agent_key", agentKey);
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return apiFetch(`/api/v1/patients/${patientId}/chats${suffix}`, {
+      method: "DELETE",
+    });
+  },
+};
+
 // ── Analysis API ─────────────────────────────────────────────────────────
 
 export const analysisApi = {

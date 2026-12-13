@@ -39,6 +39,7 @@ from app.api.v1.routes_analysis import router as analysis_router
 from app.api.v1.routes_appointments import router as appointments_router
 from app.api.v1.routes_audit import router as audit_router
 from app.api.v1.routes_auth import router as auth_router
+from app.api.v1.routes_chats import router as chats_router
 from app.api.v1.routes_doctors import router as doctors_router
 from app.api.v1.routes_health import router as health_router
 from app.api.v1.routes_metrics import router as metrics_router
@@ -161,6 +162,11 @@ async def _create_indexes(db_client: AsyncMongoClient) -> None:
         appointments_col = db_client.get_collection("appointments")
         await appointments_col.create_index("patient_id")
         await appointments_col.create_index("created_at")
+
+        # Care Assistant chat messages indexes
+        chats_col = db_client.get_collection("chat_messages")
+        await chats_col.create_index("patient_id")
+        await chats_col.create_index([("patient_id", 1), ("agent_key", 1), ("created_at", 1)])
 
         # Policy rules indexes (Phase 4)
         policy_col = db_client.get_collection("policy_rules")
@@ -446,6 +452,7 @@ def create_app() -> FastAPI:
     app.include_router(vitals_router)
     app.include_router(doctors_router)
     app.include_router(appointments_router)
+    app.include_router(chats_router)
     # Phase 4 routers
     app.include_router(alerts_router)
     app.include_router(webhooks_router)

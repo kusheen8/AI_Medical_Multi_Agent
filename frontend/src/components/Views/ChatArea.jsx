@@ -1,10 +1,7 @@
-import React, { useContext, useState, useRef, useEffect, useCallback } from "react";
+import React, { useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ArrowUp, Info, RotateCcw, ShieldCheck } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { AGENT_KEYS, AGENT_COLORS, COLORS } from "../../constants/theme";
-import { AGENT_RESPONSES } from "../../data/mockData";
-import { getGroqResponse } from "../../services/groqService";
-import { analysisApi } from "../../services/apiService";
 import AgentIcon from "../Common/AgentIcon";
 import MarkdownText from "../Common/MarkdownText";
 
@@ -15,144 +12,59 @@ export default function ChatArea() {
     setActiveAgent,
     selSymptoms,
     setSelSymptoms,
-    userData,
     backendOnline,
     ollamaAvailable,
+    messagesByAgent,
+    chatTypingByAgent,
+    chatTaskStatusByAgent,
+    clearChatSession,
+    sendCareAssistantMessage,
   } = useContext(AppContext);
 
-  const [messagesByAgent, setMessagesByAgent] = useState(() => ({
-    symptom: [
-      {
-        role: "ai",
-        agent: "symptom",
-        text: `Hello! I'm your **${T.agents.symptom.name}** assistant. Share your symptoms or vitals questions and I will help organize next steps.`,
-      },
-    ],
-  }));
+  const [freshSessionAgents, setFreshSessionAgents] = useState({});
   const [input, setInput] = useState("");
-  const [typing, setTyping] = useState(false);
-  const [typingAgent, setTypingAgent] = useState(null);
-  const [taskStatus, setTaskStatus] = useState(null);
 
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
 
-  const currentMessages = messagesByAgent[activeAgent] || [
-    {
-      role: "ai",
-      agent: activeAgent,
-      text: `Hello! I'm your **${T.agents[activeAgent].name}** specialist (${T.agents[activeAgent].role}). How can I assist you today?`,
-    },
-  ];
+  const typing = Boolean(chatTypingByAgent[activeAgent]);
+  const taskStatus = chatTaskStatusByAgent[activeAgent] || null;
 
-  const appendMessage = useCallback((agentKey, msg) => {
-    setMessagesByAgent((prev) => {
-      const existing = prev[agentKey] || [
-        {
-          role: "ai",
-          agent: agentKey,
-          text: `Hello! I'm your **${T.agents[agentKey].name}** specialist (${T.agents[agentKey].role}). How can I assist you today?`,
-        },
-      ];
-      return { ...prev, [agentKey]: [...existing, msg] };
-    });
-  }, [T]);
+  const currentMessages = useMemo(() => {
+    const persisted = messagesByAgent[activeAgent] || [];
+    const isFresh = persisted.length === 0 && freshSessionAgents[activeAgent];
+    const greetingText = isFresh
+      ? `Started a fresh **${T.agents[activeAgent].name}** session. How can I help?`
+      : activeAgent === "symptom"
+      ? `Hello! I'm your **${T.agents.symptom.name}** assistant. Share your symptoms or vitals questions and I will help organize next steps.`
+      : `Hello! I'm your **${T.agents[activeAgent].name}** specialist (${T.agents[activeAgent].role}). How can I assist you today?`;
 
-  const runAnalysis = useCallback(
-    async (userMsg, agentKey) => {
-      setTyping(true);
-      setTypingAgent(agentKey);
-      setTaskStatus(null);
-
-      const patientDbId = userData?.patientDbId || userData?.backendId;
-
-      // Attempt local backend pipeline when online + patient ID + local model ready
-      if (backendOnline && patientDbId && ollamaAvailable) {
-        try {
-          setTaskStatus("queued");
-          const promptWithFocus = `[Specialist Focus: ${T.agents[agentKey]?.name || agentKey}] ${userMsg}`;
-          const { task_id } = await analysisApi.submitSymptoms(patientDbId, promptWithFocus);
-          setTaskStatus("processing");
-
-          const finalTask = await analysisApi.pollUntilDone(task_id, {
-            onProgress: (task) => setTaskStatus(task.status),
-            intervalMs: 1500,
-            ollamaTimeoutMs: 60000,
-            maxMs: 180000,
-          });
-
-          setTaskStatus(null);
-
-          if (finalTask.status === "completed" && finalTask.result) {
-            const result = finalTask.result;
-            const aiText = [
-              result.analysis_text || "Analysis complete.",
-              result.recommendations?.length
-                ? `\n\n**Recommendations:**\n${result.recommendations.map((r) => `- ${r}`).join("\n")}`
-                : "",
-              result.risk_level
-                ? `\n\n**Risk Level:** ${result.risk_level.toUpperCase()}`
-                : "",
-            ]
-              .join("")
-              .trim();
-
-            appendMessage(agentKey, {
-              role: "ai",
-              agent: agentKey,
-              source: "Local Privacy Model",
-              text: aiText || "Analysis complete. Please consult your clinician for a detailed review.",
-            });
-            setTyping(false);
-            setTypingAgent(null);
-            return;
-          }
-        } catch (err) {
-          console.warn("[ChatArea] Backend analysis failed, using fallback:", err.message);
-          setTaskStatus(null);
-        }
-      }
-
-      // Cloud fallback
-      setTaskStatus("cloud_fallback");
-      try {
-        const aiResponse = await getGroqResponse(agentKey, userMsg, userData);
-        appendMessage(agentKey, {
-          role: "ai",
-          agent: agentKey,
-          source: "Cloud Assistant",
-          text: aiResponse,
-        });
-      } catch {
-        appendMessage(agentKey, {
-          role: "ai",
-          agent: agentKey,
-          source: "Offline Guidance",
-          text:
-            AGENT_RESPONSES[agentKey]?.[0] ||
-            "I'm unable to complete this request right now. Please try again or contact your clinician.",
-        });
-      } finally {
-        setTyping(false);
-        setTypingAgent(null);
-        setTaskStatus(null);
-      }
-    },
-    [backendOnline, ollamaAvailable, userData, T, appendMessage]
-  );
+    return [
+      {
+        clientId: `greeting-${activeAgent}`,
+        role: "ai",
+        agent: activeAgent,
+        text: greetingText,
+      },
+      ...persisted,
+    ];
+  }, [messagesByAgent, activeAgent, freshSessionAgents, T]);
 
   // Handle selected symptoms sent from Dashboard
   const handledSymptomsRef = useRef(false);
   useEffect(() => {
-    if (selSymptoms.length > 0 && !handledSymptomsRef.current) {
+    if (selSymptoms.length === 0) {
+      handledSymptomsRef.current = false;
+      return;
+    }
+    if (!handledSymptomsRef.current) {
       handledSymptomsRef.current = true;
       const sympText = selSymptoms.join(", ");
       const msgText = `I am experiencing: ${sympText}. Can you assess these symptoms?`;
-      appendMessage("symptom", { role: "user", text: msgText });
       setSelSymptoms([]);
-      runAnalysis(msgText, "symptom");
+      sendCareAssistantMessage(msgText, "symptom");
     }
-  }, [selSymptoms, setSelSymptoms, appendMessage, runAnalysis]);
+  }, [selSymptoms, setSelSymptoms, sendCareAssistantMessage]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -169,23 +81,15 @@ export default function ChatArea() {
   const sendMessage = useCallback(() => {
     const trimmed = input.trim();
     if (!trimmed || typing) return;
-    appendMessage(activeAgent, { role: "user", text: trimmed });
+    setFreshSessionAgents((prev) => ({ ...prev, [activeAgent]: false }));
     setInput("");
-    runAnalysis(trimmed, activeAgent);
-  }, [input, typing, activeAgent, appendMessage, runAnalysis]);
+    sendCareAssistantMessage(trimmed, activeAgent);
+  }, [input, typing, activeAgent, sendCareAssistantMessage]);
 
-  const clearCurrentChat = () => {
-    setMessagesByAgent((prev) => ({
-      ...prev,
-      [activeAgent]: [
-        {
-          role: "ai",
-          agent: activeAgent,
-          text: `Started a fresh **${T.agents[activeAgent].name}** session. How can I help?`,
-        },
-      ],
-    }));
-  };
+  const clearCurrentChat = useCallback(() => {
+    setFreshSessionAgents((prev) => ({ ...prev, [activeAgent]: true }));
+    clearChatSession(activeAgent);
+  }, [activeAgent, clearChatSession]);
 
   const taskStatusLabel = {
     queued: "Queued for local review...",
@@ -325,7 +229,7 @@ export default function ChatArea() {
             const msgColor = AGENT_COLORS[msg.agent || activeAgent];
             return (
               <div
-                key={i}
+                key={msg.clientId || msg.id || i}
                 className="msg-in"
                 style={{
                   display: "flex",
@@ -400,16 +304,16 @@ export default function ChatArea() {
                   width: 30,
                   height: 30,
                   borderRadius: 8,
-                  background: `${AGENT_COLORS[typingAgent || activeAgent]}15`,
+                  background: `${activeColor}15`,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
                 <AgentIcon
-                  agentKey={typingAgent || activeAgent}
+                  agentKey={activeAgent}
                   size={15}
-                  color={AGENT_COLORS[typingAgent || activeAgent]}
+                  color={activeColor}
                 />
               </div>
               <div
@@ -429,7 +333,7 @@ export default function ChatArea() {
                     style={{
                       width: 6,
                       height: 6,
-                      background: AGENT_COLORS[typingAgent || activeAgent],
+                      background: activeColor,
                       borderRadius: "50%",
                       display: "inline-block",
                       animation: `dotPulse 1s ease-in-out ${d}s infinite`,

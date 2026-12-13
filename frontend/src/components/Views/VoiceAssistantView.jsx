@@ -1,4 +1,4 @@
-import React, { useContext, useState, useRef, useEffect, useCallback } from "react";
+import React, { useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -37,15 +37,26 @@ export default function VoiceAssistantView() {
     sendSOSAlert,
     setElderlyMode,
     notify,
+    messagesByAgent,
+    appendChatMessage,
+    clearChatSession,
   } = useContext(AppContext);
   const navigate = useNavigate();
 
-  const [messages, setMessages] = useState(() => [
-    {
-      role: "assistant",
-      text: `Hello ${userData?.name?.split(" ")[0] || "there"}. I am your voice care assistant. Tap **Speak** to tell me how you feel, ask about your medicines, log vitals, or trigger an emergency alert.`,
-    },
-  ]);
+  const messages = useMemo(() => {
+    const persisted = messagesByAgent?.voice || [];
+    return [
+      {
+        clientId: "voice-greeting",
+        role: "assistant",
+        text: `Hello ${userData?.name?.split(" ")[0] || "there"}. I am your voice care assistant. Tap **Speak** to tell me how you feel, ask about your medicines, log vitals, or trigger an emergency alert.`,
+      },
+      ...persisted.map((m) => ({
+        ...m,
+        role: m.role === "user" ? "user" : "assistant",
+      })),
+    ];
+  }, [messagesByAgent, userData?.name]);
   const [listening, setListening] = useState(false);
   const [interimText, setInterimText] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -73,7 +84,7 @@ export default function VoiceAssistantView() {
 
   const replyAndSpeak = useCallback(
     (text) => {
-      setMessages((prev) => [...prev, { role: "assistant", text }]);
+      appendChatMessage("voice", { role: "ai", text });
       speakText(text, {
         rate: 0.9,
         muted,
@@ -81,7 +92,7 @@ export default function VoiceAssistantView() {
         onEnd: () => setSpeaking(false),
       });
     },
-    [muted]
+    [muted, appendChatMessage]
   );
 
   const handleInstantSOS = useCallback(async () => {
@@ -98,7 +109,7 @@ export default function VoiceAssistantView() {
       const text = String(rawText || "").trim();
       if (!text) return;
 
-      setMessages((prev) => [...prev, { role: "user", text }]);
+      appendChatMessage("voice", { role: "user", text });
       setProcessing(true);
       setStatusLabel("Understanding your request...");
 
@@ -267,6 +278,7 @@ export default function VoiceAssistantView() {
     },
     [
       handleInstantSOS,
+      appendChatMessage,
       replyAndSpeak,
       setElderlyMode,
       navigate,
@@ -544,9 +556,20 @@ export default function VoiceAssistantView() {
           <span style={{ fontSize: 13, fontWeight: 700, color: "var(--text-primary)" }}>
             Conversation Transcript
           </span>
-          <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-            {backendOnline && ollamaAvailable ? "Local Privacy Model" : "Cloud / Demo"}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+              {backendOnline && ollamaAvailable ? "Local Privacy Model" : "Cloud / Demo"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => clearChatSession("voice")}
+              style={{ padding: "4px 8px", fontSize: 12 }}
+            >
+              <RotateCcw size={12} />
+              New Session
+            </button>
+          </div>
         </div>
 
         <div
@@ -563,7 +586,7 @@ export default function VoiceAssistantView() {
             const isUser = m.role === "user";
             return (
               <div
-                key={idx}
+                key={m.clientId || m.id || idx}
                 className="msg-in"
                 style={{
                   display: "flex",

@@ -14,6 +14,7 @@ from app.db.client import AsyncMongoClient
 from app.db.repositories.alert_repository import AlertRepository
 from app.db.repositories.appointment_repository import AppointmentRepository
 from app.db.repositories.audit_repository import AuditRepository
+from app.db.repositories.chat_repository import ChatRepository
 from app.db.repositories.doctor_repository import DoctorRepository
 from app.db.repositories.idempotency_repository import IdempotencyRepository
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
@@ -112,6 +113,12 @@ def get_appointment_repository(request: Request) -> AppointmentRepository:
     """Build an AppointmentRepository using the shared DB client."""
     db_client: AsyncMongoClient = request.app.state.db_client
     return AppointmentRepository(db_client)
+
+
+def get_chat_repository(request: Request) -> ChatRepository:
+    """Build a ChatRepository using the shared DB client."""
+    db_client: AsyncMongoClient = request.app.state.db_client
+    return ChatRepository(db_client)
 
 
 async def ensure_patient_exists(
