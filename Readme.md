@@ -17,19 +17,22 @@ React SPA (frontend/) ──▶ FastAPI Backend (backend/)
                               │    Groq Cloud Coordinator (Reasoning Traces, no PHI)
                               │
                               ├──▶ Async TaskQueue & Workers
-                              │         │
+                              │         ├──▶ RagRetriever (Local CPU ONNX + Lexical Cache, parallel w/ Groq)
+                              │         ├──▶ RagIndexingWorker (Async Record, PDF/Text & Vitals Indexing)
                               │         ▼
-                              │    Local Ollama + MedGemma 4B (Symptom, Vitals, History + PHI)
+                              │    Local Ollama + MedGemma 4B (Symptom, Vitals, History + RAG + PHI)
                               │
                               └──▶ Risk PolicyEngine ──▶ CaregiverNotifier (Gmail SMTP / SendGrid / Twilio / FCM)
 ```
 
 ### Core Components
 - **Cloud Coordinator (`GroqCoordinator`)**: Generates de-identified reasoning instructions via the Groq API (`GROQ_MODEL`). Raw PHI is stripped and validated before any cloud call.
-- **Local Medical Agents (`MedicalAnalyzer`, `HistorySummarizer`)**: Execute reasoning traces locally against full patient context via Ollama (`medgemma:4b`).
+- **Local Medical Agents (`MedicalAnalyzer`, `HistorySummarizer`)**: Execute reasoning traces locally against full patient context via Ollama (`medgemma:4b`), grounded with top-k retrieved clinical snippets and additive `sources` citations.
+- **Local RAG Pipeline (`app/services/rag/`)**: Privacy-preserving retrieval combining in-process CPU ONNX embeddings (`fastembed` / `BAAI/bge-small-en-v1.5`) with exact lexical overlap scoring and a bounded per-patient LRU+TTL cache (`RagRetriever`). Runs concurrently with `GroqCoordinator` via `asyncio.gather`, indexes `medical_records`, uploaded attachments (`txt`/`md`/`json`/`csv`/`pdf`), and longitudinal `vitals` summaries asynchronously via `RagIndexingWorker`, encrypts chunk text at rest with `FieldEncryptor`, and degrades automatically to lexical retrieval on timeout or unavailability.
+- **Persistent Care Assistant Chats (`routes_chats.py`, `ChatRepository`)**: Stores and manages per-patient, per-specialist conversation threads in MongoDB (`POST /api/v1/chats`, `GET /api/v1/patients/{patient_id}/chats`, `DELETE /api/v1/patients/{patient_id}/chats`).
 - **Caregiver Alerts (`PolicyEngine` + `CaregiverNotifier`)**: Evaluates clinical risk rules and dispatches de-identified alerts with retry, exponential backoff, circuit breakers, and dead-letter queue recovery.
 - **Persistence & Security**: MongoDB (via `AsyncMongoClient` abstraction), JWT auth + RBAC, field-level Fernet encryption, rate limiting, security headers, and audit logging.
-- **Frontend (`frontend/`)**: React + Vite + Recharts SPA with patient, doctor, and admin portals, vitals logging, multi-agent chat (with offline/timeout fallback), medical record summaries, alert center, and SOS modal.
+- **Frontend (`frontend/`)**: React + Vite + Recharts SPA with patient, doctor, and admin portals, vitals logging, persisted multi-agent chat and voice assistant (`ChatArea`, `VoiceAssistantView`), medical record summaries, alert center, and SOS modal.
 
 ---
 
@@ -39,12 +42,12 @@ React SPA (frontend/) ──▶ FastAPI Backend (backend/)
 AI_Medical_Multi_Agent/
 ├── backend/                 # FastAPI service, async workers, tests
 │   ├── app/
-│   │   ├── api/v1/          # REST endpoints (auth, patients, records, vitals, analysis, alerts, admin, health)
+│   │   ├── api/v1/          # REST endpoints (auth, patients, records, vitals, chats, rag, analysis, alerts, admin, health)
 │   │   ├── core/            # Config, structlog logging, privacy/PHI filter, JWT security, encryption, tracing
-│   │   ├── db/              # AsyncMongoClient & domain repositories
+│   │   ├── db/              # AsyncMongoClient & domain repositories (including rag_chunks & chat_messages)
 │   │   ├── models/          # Pydantic schemas
-│   │   ├── services/        # Groq coordinator, Ollama local agents, policy engine, notifications, queue
-│   │   └── workers/         # Background analysis & summarization workers
+│   │   ├── services/        # Groq coordinator, Ollama local agents, local RAG pipeline, policy engine, notifications, queue
+│   │   └── workers/         # Background analysis, summarization, and RAG indexing workers
 │   ├── docs/                # Backend setup & architecture guides
 │   └── tests/               # Unit, integration, security, privacy, chaos, and performance tests
 ├── frontend/                # React + Vite SPA
@@ -105,6 +108,19 @@ docker compose up --build
 ```
 - Frontend: `http://localhost:3000`
 - Backend API & OpenAPI docs: `http://localhost:8000/docs`
+
+---
+
+## RAG Pipeline & Chat Persistence Endpoints
+
+- **Local RAG Endpoints** (patient-scoped via `require_patient_access`):
+  - `POST /api/v1/rag/query` — Run low-latency local hybrid retrieval (`hybrid` / `lexical`) over a patient's indexed records, attachments, and vitals summary.
+  - `POST /api/v1/rag/reindex/{patient_id}` — Enqueue an asynchronous full-corpus backfill/reindex (`202 Accepted`).
+  - Optional `backend/.env` settings: `RAG_ENABLED`, `RAG_EMBEDDING_PROVIDER` (`fastembed` or `lexical`), `RAG_EMBEDDING_MODEL` (default `BAAI/bge-small-en-v1.5`), `RAG_CACHE_DIR`, `RAG_EMBEDDING_THREADS`, `RAG_TOP_K`, `RAG_MAX_CONTEXT_CHARS`, `RAG_RETRIEVAL_TIMEOUT_MS`.
+- **Care Assistant Chat History Endpoints**:
+  - `POST /api/v1/chats` — Persist a user or AI message for a patient's specialist thread.
+  - `GET /api/v1/patients/{patient_id}/chats` — Fetch paginated chronological chat history (optional `agent_key` filter).
+  - `DELETE /api/v1/patients/{patient_id}/chats` — Clear chat history for a patient (all or scoped by `agent_key`).
 
 ---
 
