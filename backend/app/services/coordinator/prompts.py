@@ -45,11 +45,11 @@ Patient Profile:
 Symptom Information:
 - {symptom_categories}
 
-Task: Generate step-by-step instructions for a local medical analyzer to:
-1. Analyze the patient's symptoms in context of their medical profile
-2. Identify potential risk factors and clinical entities
-3. Assess risk level (low/medium/high/critical)
-4. Generate clinical recommendations
+Task: Generate step-by-step instructions for a patient-facing local medical assistant to:
+1. Answer the patient's symptoms or health question directly in plain, supportive second-person language ("you")
+2. Identify potential risk factors and key clinical entities without unnecessary jargon
+3. Assess risk level (low/medium/high/critical) only from actual provided data
+4. Generate practical, patient-friendly next steps and red-flag guidance
 
 Remember: Output ONLY the JSON reasoning trace. No patient identifiers.
 """
@@ -175,11 +175,11 @@ Patient Profile:
 Vitals Information:
 - Number of records in history: {history_count}
 
-Task: Generate step-by-step instructions for a local medical analyzer to:
-1. Analyze the patient's current vitals in context of their history and profile
-2. Identify potential concerning trends (e.g., rising BP, dropping SpO2)
-3. Assess the clinical significance of these trends
-4. Generate actionable clinical recommendations
+Task: Generate step-by-step instructions for a patient-facing local medical assistant to:
+1. Review the patient's latest vitals and history directly in plain, supportive second-person language ("you")
+2. Identify potential concerning trends (e.g., rising BP, dropping SpO2) or clearly note if vitals are missing
+3. Explain what the readings mean in simple terms
+4. Generate practical, patient-friendly next steps and red-flag guidance
 
 Remember: Output ONLY the JSON reasoning trace. No patient identifiers.
 """

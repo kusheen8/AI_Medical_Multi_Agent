@@ -266,10 +266,30 @@ export const analysisApi = {
    * Submit a symptom analysis task.
    * Returns { task_id, status, message }.
    */
-  submitSymptoms: (patientId, symptoms, priority = 1) =>
+  submitSymptoms: (patientId, symptoms, priority = 1, specialistFocus = null) =>
     apiFetch("/api/v1/analyze/symptoms", {
       method: "POST",
-      body: JSON.stringify({ patient_id: patientId, symptoms, priority }),
+      body: JSON.stringify({
+        patient_id: patientId,
+        symptoms,
+        priority,
+        ...(specialistFocus ? { specialist_focus: specialistFocus } : {}),
+      }),
+    }),
+
+  /**
+   * Submit a vitals trend analysis task.
+   * Returns { task_id, status, message }.
+   */
+  submitVitals: (patientId, { question = null, specialistFocus = null, priority = 1 } = {}) =>
+    apiFetch("/api/v1/analyze/vitals", {
+      method: "POST",
+      body: JSON.stringify({
+        patient_id: patientId,
+        priority,
+        ...(question ? { question } : {}),
+        ...(specialistFocus ? { specialist_focus: specialistFocus } : {}),
+      }),
     }),
 
   /**

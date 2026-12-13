@@ -16,6 +16,7 @@ Error handling:
 """
 
 import asyncio
+import re
 from typing import Any
 
 import structlog
@@ -28,7 +29,7 @@ from app.db.repositories.vitals_repository import VitalsRepository
 from app.models.alert import AlertStatus
 from app.models.rag import RetrievedChunk
 from app.services.coordinator.groq_coordinator import GroqCoordinator
-from app.services.local_agents.medical_analyzer import MedicalAnalyzer
+from app.services.local_agents.medical_analyzer import MedicalAnalyzer, extract_specialist_focus
 from app.services.metrics import MetricsCollector
 from app.services.notifications.caregiver_notifier import CaregiverNotifier
 from app.services.queue.task_queue import TaskQueue
@@ -38,6 +39,12 @@ from app.services.rag.retriever import RagRetriever
 from app.services.risk_policy.policy_engine import PolicyEngine
 
 logger = structlog.get_logger(__name__)
+
+_VITALS_QUERY_RE = re.compile(
+    r"(?:\b(?:vitals?|blood\s*pressure|bp|heart\s*rate|pulse|spo2|oxygen|temperature|temp)\b|वाइटल्स|वॉइटल्स|ವೈಟಲ್ಸ್)",
+    re.IGNORECASE,
+)
+_DEFAULT_VITALS_RAG_QUERY = "vitals blood pressure heart rate SpO2 temperature trend"
 
 
 class AnalysisWorker:
@@ -243,7 +250,12 @@ class AnalysisWorker:
         task_id = str(task_doc["_id"])
         patient_id = task_doc["patient_id"]
         task_type = task_doc.get("task_type", TaskType.SYMPTOM_ANALYSIS.value)
-        symptoms = task_doc.get("payload", {}).get("symptoms", "")
+        payload = task_doc.get("payload", {}) or {}
+        raw_symptoms = payload.get("symptoms", "")
+        raw_question = payload.get("question")
+        raw_focus = payload.get("specialist_focus")
+        symptoms, specialist_focus = extract_specialist_focus(raw_symptoms, raw_focus)
+        question, specialist_focus = extract_specialist_focus(raw_question, specialist_focus)
 
         await logger.ainfo(
             "task_processing_started",
@@ -265,6 +277,11 @@ class AnalysisWorker:
                     )
                     vitals_history = vitals_page.get("items", [])
 
+                rag_query = (
+                    f"{question} {_DEFAULT_VITALS_RAG_QUERY}".strip()
+                    if question
+                    else _DEFAULT_VITALS_RAG_QUERY
+                )
                 trace_coro = self._coordinator.generate_reasoning_trace(
                     task_type="vitals_analysis",
                     patient_doc=patient_doc,
@@ -273,10 +290,7 @@ class AnalysisWorker:
                 if self._rag_retriever is not None:
                     trace_data, retrieved_chunks = await asyncio.gather(
                         trace_coro,
-                        self._retrieve_context(
-                            patient_id,
-                            "vitals blood pressure heart rate SpO2 temperature trend",
-                        ),
+                        self._retrieve_context(patient_id, rag_query),
                     )
                 else:
                     trace_data = await trace_coro
@@ -292,21 +306,38 @@ class AnalysisWorker:
                     "patient_doc": patient_doc,
                     "vitals_history": vitals_history,
                 }
+                if question:
+                    analyze_kwargs["question"] = question
+                if specialist_focus:
+                    analyze_kwargs["specialist_focus"] = specialist_focus
                 if retrieved_chunks:
                     analyze_kwargs["retrieved_context"] = retrieved_chunks
                 result = await self._analyzer.analyze(**analyze_kwargs)
                 alert_context = f"Vitals trend analysis ({len(vitals_history)} readings)"
             else:
+                wants_vitals = bool(symptoms and _VITALS_QUERY_RE.search(symptoms))
+                recent_vitals: list[dict[str, Any]] | None = None
+                if wants_vitals and self._vitals_repo is not None:
+                    vitals_page = await self._vitals_repo.list_by_patient_id(
+                        patient_id=patient_id, page=1, page_size=10
+                    )
+                    recent_vitals = vitals_page.get("items", [])
+
                 # Step 2: Run cloud coordinator + local RAG retrieval concurrently
                 trace_coro = self._coordinator.generate_reasoning_trace(
                     task_type="symptom_analysis",
                     patient_doc=patient_doc,
                     symptoms=symptoms,
                 )
-                if self._rag_retriever is not None and symptoms:
+                rag_query = (
+                    f"{symptoms} {_DEFAULT_VITALS_RAG_QUERY}".strip()
+                    if wants_vitals
+                    else symptoms
+                )
+                if self._rag_retriever is not None and rag_query:
                     trace_data, retrieved_chunks = await asyncio.gather(
                         trace_coro,
-                        self._retrieve_context(patient_id, symptoms),
+                        self._retrieve_context(patient_id, rag_query),
                     )
                 else:
                     trace_data = await trace_coro
@@ -324,6 +355,11 @@ class AnalysisWorker:
                     "patient_doc": patient_doc,
                     "symptoms": symptoms,
                 }
+                if recent_vitals is not None:
+                    analyze_kwargs["vitals_history"] = recent_vitals
+                    analyze_kwargs["question"] = symptoms
+                if specialist_focus:
+                    analyze_kwargs["specialist_focus"] = specialist_focus
                 if retrieved_chunks:
                     analyze_kwargs["retrieved_context"] = retrieved_chunks
                 result = await self._analyzer.analyze(**analyze_kwargs)

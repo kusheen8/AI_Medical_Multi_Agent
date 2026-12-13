@@ -38,8 +38,13 @@ class SymptomAnalysisRequest(BaseModel):
     symptoms: str = Field(
         ...,
         min_length=1,
-        description="Free-text symptom description.",
+        description="Free-text symptom description or patient message.",
         json_schema_extra={"example": "Chest pain, shortness of breath, dizziness"},
+    )
+    specialist_focus: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional Care Assistant specialist focus label.",
     )
     priority: TaskPriority = Field(
         default=TaskPriority.NORMAL,
@@ -73,6 +78,17 @@ class VitalsAnalysisRequest(BaseModel):
         ...,
         description="Patient ID to analyze vitals for.",
         json_schema_extra={"example": "507f1f77bcf86cd799439011"},
+    )
+    question: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="Optional patient question or request for vitals review.",
+        json_schema_extra={"example": "Review my latest vitals"},
+    )
+    specialist_focus: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional Care Assistant specialist focus label.",
     )
     priority: TaskPriority = Field(
         default=TaskPriority.NORMAL,
@@ -128,10 +144,14 @@ async def analyze_symptoms(
     await ensure_patient_exists(body.patient_id, patient_repo)
 
     # Enqueue task
+    payload: dict[str, Any] = {"symptoms": body.symptoms}
+    if body.specialist_focus:
+        payload["specialist_focus"] = body.specialist_focus
+
     task = TaskCreate(
         task_type=TaskType.SYMPTOM_ANALYSIS,
         patient_id=body.patient_id,
-        payload={"symptoms": body.symptoms},
+        payload=payload,
         priority=body.priority,
     )
     task_id = await task_queue.enqueue(task)
@@ -198,10 +218,16 @@ async def analyze_vitals(
     """Submit a vitals trend analysis request."""
     await ensure_patient_exists(body.patient_id, patient_repo)
 
+    payload: dict[str, Any] = {}
+    if body.question:
+        payload["question"] = body.question
+    if body.specialist_focus:
+        payload["specialist_focus"] = body.specialist_focus
+
     task = TaskCreate(
         task_type=TaskType.VITALS_ANALYSIS,
         patient_id=body.patient_id,
-        payload={},
+        payload=payload,
         priority=body.priority,
     )
     task_id = await task_queue.enqueue(task)

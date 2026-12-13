@@ -14,6 +14,7 @@ Error handling:
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
@@ -60,17 +61,45 @@ class AnalysisResult:
 
 # ── Prompt Template ──────────────────────────────────────────────────────
 
+_SPECIALIST_FOCUS_PREFIX_RE = re.compile(
+    r"^\s*\[Specialist Focus:\s*(?P<focus>[^\]]+)\]\s*",
+    re.IGNORECASE,
+)
+
+
+def extract_specialist_focus(
+    text: str | None,
+    explicit_focus: str | None = None,
+) -> tuple[str, str | None]:
+    """Strip any leading ``[Specialist Focus: ...]`` tag for clean RAG & prompts."""
+    raw = (text or "").strip()
+    focus = explicit_focus.strip() if explicit_focus and explicit_focus.strip() else None
+    match = _SPECIALIST_FOCUS_PREFIX_RE.match(raw)
+    if match:
+        if focus is None:
+            focus = match.group("focus").strip() or None
+        raw = raw[match.end() :].strip()
+    return raw, focus
+
+
 _ANALYZER_SYSTEM_PROMPT = """\
-You are a medical analysis assistant. Analyze the patient's symptoms and \
-medical history to identify clinical entities, assess risk, and provide \
-recommendations.
+You are a warm, supportive, patient-facing medical assistant.
+Speak directly to the patient in the second person ("you", "your") — NEVER write in the third person ("the patient", "he", "she").
+Use clear, empathetic, plain language and explain any medical terms simply.
+
+Ground your response ONLY in the provided patient profile, vitals history, and locally retrieved historical records:
+- Answer the patient's actual question or request directly first.
+- If the patient asks to review vitals, labs, or records and none are provided or retrieved, state clearly what is missing and invite them to log a reading or share more details — do NOT guess values or claim "low risk" / "no urgent interventions needed" without reviewing actual data.
+- Only mention allergies, conditions, or medications when directly relevant to the patient's question or symptoms.
+- When locally retrieved historical records are relevant, reference them naturally in plain language (e.g., by record title and date).
+- Write "recommendations" as practical, patient-friendly next steps (what to monitor, when to follow up with your doctor, or specific red-flag symptoms that require urgent care).
 
 Output your analysis as valid JSON with this schema:
 {
-    "entities": {"key symptom or condition": "clinical detail"},
+    "entities": {"key symptom, vital, or topic": "brief plain-language detail"},
     "risk_level": "low|medium|high|critical",
-    "recommendations": ["recommendation 1", "recommendation 2"],
-    "analysis_text": "Narrative clinical analysis paragraph"
+    "recommendations": ["patient-friendly recommendation 1", "patient-friendly recommendation 2"],
+    "analysis_text": "Direct, empathetic second-person response to the patient"
 }
 """
 
@@ -78,6 +107,8 @@ _ANALYZER_USER_PROMPT = """\
 Reasoning Instructions from Coordinator:
 {instructions}
 
+Specialist Focus: {specialist_focus}
+
 Patient Context:
 - Age: {age}
 - Sex: {sex}
@@ -85,17 +116,19 @@ Patient Context:
 - Current Medications: {medications}
 - Known Allergies: {allergies}
 
-Current Symptoms:
+Patient Message / Symptoms:
 {symptoms}
 
-Perform the analysis following the reasoning instructions above. \
-Output your structured analysis as JSON.
+Respond directly to the patient in plain, supportive second-person language following the instructions above. \
+Output your structured response as JSON.
 """
 
 _ANALYZER_VITALS_USER_PROMPT = """\
 Reasoning Instructions from Coordinator:
 {instructions}
 
+Specialist Focus: {specialist_focus}
+
 Patient Context:
 - Age: {age}
 - Sex: {sex}
@@ -103,12 +136,15 @@ Patient Context:
 - Current Medications: {medications}
 - Known Allergies: {allergies}
 
+Patient Request:
+{question}
+
 Vitals History (Recent First):
 {vitals_history}
 
-Perform the trend analysis following the reasoning instructions above. \
-Identify any concerning patterns in the vitals data. \
-Output your structured analysis as JSON.
+Review the patient's actual vitals values and trends directly in warm, plain second-person language. \
+If no vitals readings are available, tell the patient clearly and suggest logging a reading. \
+Output your structured response as JSON.
 """
 
 
@@ -132,58 +168,79 @@ class MedicalAnalyzer:
         symptoms: str | None = None,
         vitals_history: list[dict[str, Any]] | None = None,
         retrieved_context: Sequence[RetrievedChunk] | None = None,
+        question: str | None = None,
+        specialist_focus: str | None = None,
     ) -> AnalysisResult:
-        """Execute a reasoning trace against patient data for symptom analysis.
+        """Execute a reasoning trace against patient data for symptom or vitals analysis.
 
         Args:
             trace: ReasoningTrace dict with instructions.
             patient_doc: Full patient document from MongoDB (contains PHI).
-            symptoms: Raw symptom text from the medical record.
+            symptoms: Raw symptom text or patient message.
+            vitals_history: Optional list of recent vitals records (even if empty).
+            retrieved_context: Locally retrieved RAG chunks for this patient.
+            question: Optional patient question for vitals-focused requests.
+            specialist_focus: Optional Care Assistant specialist label.
 
         Returns:
-            AnalysisResult with structured clinical insights.
+            AnalysisResult with structured patient-facing insights.
 
         Raises:
             OllamaUnavailableError: If Ollama is not reachable.
             OllamaTimeoutError: If inference exceeds timeout.
         """
         raw_instructions = str(trace.get("instructions") or "")
+        clean_symptoms, derived_focus = extract_specialist_focus(symptoms, specialist_focus)
+        clean_question, derived_focus = extract_specialist_focus(
+            question or clean_symptoms,
+            derived_focus,
+        )
+        effective_focus = derived_focus or "General Triage"
+
         rag_block, citations = format_retrieved_context(retrieved_context)
         # Build prompt with full PHI context (local only)
-        if vitals_history:
+        if vitals_history is not None:
             # Format vitals history for the prompt
-            vitals_str = ""
+            vitals_lines: list[str] = []
             for v in vitals_history[:15]:
                 ts = v.get("created_at", "unknown")
-                vitals_str += (
-                    f"- {ts}: HR:{v['heart_rate']} "
-                    f"BP:{v['blood_pressure_sys']}/{v['blood_pressure_dia']} "
-                    f"SpO2:{v['spo2']}% Temp:{v['temperature']}°F\n"
+                vitals_lines.append(
+                    f"- {ts}: HR:{v.get('heart_rate', '?')} "
+                    f"BP:{v.get('blood_pressure_sys', '?')}/{v.get('blood_pressure_dia', '?')} "
+                    f"SpO2:{v.get('spo2', '?')}% Temp:{v.get('temperature', '?')}°F"
                 )
+            vitals_str = "\n".join(vitals_lines) if vitals_lines else "No vitals readings recorded yet."
 
             user_prompt = _ANALYZER_VITALS_USER_PROMPT.format(
-                instructions=(raw_instructions or "Analyze the vitals trend.")[:600],
+                instructions=(raw_instructions or "Review the patient's latest vitals and trends.")[:600],
+                specialist_focus=effective_focus,
                 age=self._calculate_age(patient_doc.get("dob", "")),
                 sex=patient_doc.get("sex", "unknown"),
                 conditions=", ".join(patient_doc.get("conditions", [])) or "none",
                 medications=", ".join(patient_doc.get("medications", [])) or "none",
                 allergies=", ".join(patient_doc.get("allergies", [])) or "none",
-                vitals_history=vitals_str or "No history available",
+                question=clean_question or "Review my latest vitals.",
+                vitals_history=vitals_str,
             )
         else:
             user_prompt = _ANALYZER_USER_PROMPT.format(
-                instructions=(raw_instructions or "Analyze the symptoms.")[:600],
+                instructions=(raw_instructions or "Answer the patient's health question safely.")[:600],
+                specialist_focus=effective_focus,
                 age=self._calculate_age(patient_doc.get("dob", "")),
                 sex=patient_doc.get("sex", "unknown"),
                 conditions=", ".join(patient_doc.get("conditions", [])) or "none",
                 medications=", ".join(patient_doc.get("medications", [])) or "none",
                 allergies=", ".join(patient_doc.get("allergies", [])) or "none",
-                symptoms=symptoms or "None reported",
+                symptoms=clean_symptoms or "None reported",
             )
 
         if rag_block:
             user_prompt = (
-                f"{user_prompt}\n\nRelevant Historical Records (Retrieved Locally):\n{rag_block}"
+                f"{user_prompt}\n\n"
+                "Relevant Historical Records (Retrieved Locally):\n"
+                f"{rag_block}\n\n"
+                "Use these locally retrieved records only where directly relevant to the patient's "
+                "request, and mention the record title/date in plain language."
             )
 
         await logger.ainfo(

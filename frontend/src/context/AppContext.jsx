@@ -534,8 +534,17 @@ export function AppProvider({ children }) {
         if (backendOnline && patientDbId && ollamaAvailable) {
           try {
             setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "queued" }));
-            const promptWithFocus = `[Specialist Focus: ${T.agents[agentKey]?.name || agentKey}] ${trimmed}`;
-            const { task_id } = await analysisApi.submitSymptoms(patientDbId, promptWithFocus);
+            const specialistName = T.agents[agentKey]?.name || agentKey;
+            const isVitalsQuery =
+              /(?:\b(?:vitals?|blood\s*pressure|bp|heart\s*rate|pulse|spo2|oxygen|temperature|temp)\b|वाइटल्स|वॉइटल्स|ವೈಟಲ್ಸ್)/i.test(
+                trimmed
+              );
+            const { task_id } = isVitalsQuery
+              ? await analysisApi.submitVitals(patientDbId, {
+                  question: trimmed,
+                  specialistFocus: specialistName,
+                })
+              : await analysisApi.submitSymptoms(patientDbId, trimmed, 1, specialistName);
             setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "processing" }));
 
             const finalTask = await analysisApi.pollUntilDone(task_id, {
@@ -550,13 +559,36 @@ export function AppProvider({ children }) {
 
             if (finalTask.status === "completed" && finalTask.result) {
               const result = finalTask.result;
+              const urgencyLabels = {
+                low: "Routine (Low)",
+                medium: "Moderate — consider following up with your doctor",
+                high: "High — seek prompt medical evaluation",
+                critical: "Urgent — seek immediate medical care",
+              };
+              const normalizedRisk = String(result.risk_level || "").toLowerCase();
+              const urgencyText = urgencyLabels[normalizedRisk] || result.risk_level;
+              const sourceLabels = Array.isArray(result.sources)
+                ? Array.from(
+                    new Set(
+                      result.sources
+                        .map((s) =>
+                          [s?.title || s?.source_type || "Medical Record", s?.record_date]
+                            .filter(Boolean)
+                            .join(" · ")
+                        )
+                        .filter(Boolean)
+                    )
+                  )
+                : [];
+
               const aiText = [
-                result.analysis_text || "Analysis complete.",
+                result.analysis_text || "Review complete.",
                 result.recommendations?.length
-                  ? `\n\n**Recommendations:**\n${result.recommendations.map((r) => `- ${r}`).join("\n")}`
+                  ? `\n\n**Next Steps:**\n${result.recommendations.map((r) => `- ${r}`).join("\n")}`
                   : "",
-                result.risk_level
-                  ? `\n\n**Risk Level:** ${result.risk_level.toUpperCase()}`
+                urgencyText ? `\n\n**Urgency:** ${urgencyText}` : "",
+                sourceLabels.length
+                  ? `\n\n**Based on your records:** ${sourceLabels.join(", ")}`
                   : "",
               ]
                 .join("")

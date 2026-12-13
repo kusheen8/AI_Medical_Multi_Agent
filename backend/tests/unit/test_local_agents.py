@@ -190,6 +190,63 @@ class TestMedicalAnalyzer:
         assert d["risk_level"] == "high"
         assert "raw_response" not in d
 
+    @pytest.mark.asyncio
+    async def test_analyze_uses_patient_facing_prompt_and_strips_focus(
+        self,
+        mock_ollama_client: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
+    ) -> None:
+        mock_ollama_client.generate.return_value = json.dumps(
+            {
+                "entities": {"headache": "persistent"},
+                "risk_level": "low",
+                "recommendations": ["Stay hydrated and rest."],
+                "analysis_text": "You mentioned a persistent headache.",
+            }
+        )
+        analyzer = MedicalAnalyzer(ollama_client=mock_ollama_client)
+        await analyzer.analyze(
+            trace=sample_trace,
+            patient_doc=sample_patient,
+            symptoms="[Specialist Focus: Symptom Intake] Persistent headache",
+        )
+
+        call_kwargs = mock_ollama_client.generate.call_args.kwargs
+        assert "second person" in call_kwargs["system_prompt"].lower()
+        assert "Specialist Focus: Symptom Intake" in call_kwargs["prompt"]
+        assert "[Specialist Focus:" not in call_kwargs["prompt"]
+        assert "Persistent headache" in call_kwargs["prompt"]
+
+    @pytest.mark.asyncio
+    async def test_analyze_empty_vitals_uses_vitals_prompt(
+        self,
+        mock_ollama_client: MagicMock,
+        sample_trace: dict,
+        sample_patient: dict,
+    ) -> None:
+        mock_ollama_client.generate.return_value = json.dumps(
+            {
+                "entities": {"vitals": "none recorded"},
+                "risk_level": "low",
+                "recommendations": ["Log your latest blood pressure reading."],
+                "analysis_text": "You do not have any vitals readings recorded yet.",
+            }
+        )
+        analyzer = MedicalAnalyzer(ollama_client=mock_ollama_client)
+        await analyzer.analyze(
+            trace=sample_trace,
+            patient_doc=sample_patient,
+            vitals_history=[],
+            question="Review my latest vitals",
+            specialist_focus="Cardiology Guide",
+        )
+
+        prompt_sent = mock_ollama_client.generate.call_args.kwargs["prompt"]
+        assert "Specialist Focus: Cardiology Guide" in prompt_sent
+        assert "Review my latest vitals" in prompt_sent
+        assert "No vitals readings recorded yet." in prompt_sent
+
 
 # ── HistorySummarizer Tests ──────────────────────────────────────────────
 
