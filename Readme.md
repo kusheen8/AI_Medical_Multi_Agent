@@ -111,19 +111,6 @@ docker compose up --build
 
 ---
 
-## RAG Pipeline & Chat Persistence Endpoints
-
-- **Local RAG Endpoints** (patient-scoped via `require_patient_access`):
-  - `POST /api/v1/rag/query` — Run low-latency local hybrid retrieval (`hybrid` / `lexical`) over a patient's indexed records, attachments, and vitals summary.
-  - `POST /api/v1/rag/reindex/{patient_id}` — Enqueue an asynchronous full-corpus backfill/reindex (`202 Accepted`).
-  - Optional `backend/.env` settings: `RAG_ENABLED`, `RAG_EMBEDDING_PROVIDER` (`fastembed` or `lexical`), `RAG_EMBEDDING_MODEL` (default `BAAI/bge-small-en-v1.5`), `RAG_CACHE_DIR`, `RAG_EMBEDDING_THREADS`, `RAG_TOP_K`, `RAG_MAX_CONTEXT_CHARS`, `RAG_RETRIEVAL_TIMEOUT_MS`.
-- **Care Assistant Chat History Endpoints**:
-  - `POST /api/v1/chats` — Persist a user or AI message for a patient's specialist thread.
-  - `GET /api/v1/patients/{patient_id}/chats` — Fetch paginated chronological chat history (optional `agent_key` filter).
-  - `DELETE /api/v1/patients/{patient_id}/chats` — Clear chat history for a patient (all or scoped by `agent_key`).
-
----
-
 ## Verification & Testing
 
 ```bash
