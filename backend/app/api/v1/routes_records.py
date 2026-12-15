@@ -13,15 +13,19 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
+from app.api.v1.auth_dependencies import get_optional_user
 from app.api.v1.dependencies import get_medical_record_repository, get_patient_repository
 from app.db.exceptions import NotFoundError
 from app.db.repositories.medical_record_repository import MedicalRecordRepository
 from app.db.repositories.patient_repository import PatientRepository
+from app.db.repositories.user_repository import UserRepository
 from app.models.medical_record import (
     MedicalRecordCreate,
     MedicalRecordResponse,
     MedicalRecordUpdate,
 )
+from app.models.user import TokenPayload
+from app.services.documents.provenance import content_hash
 from app.services.queue.task_schema import TaskCreate, TaskPriority, TaskType
 
 logger = structlog.get_logger(__name__)
@@ -54,6 +58,23 @@ async def _enqueue_record_rag_index(request: Request, patient_id: str, record_id
         )
 
 
+async def _stamp_provenance(
+    request: Request, user: TokenPayload | None, doc: dict[str, Any]
+) -> None:
+    """Record which signed-in account created this, as seen by the server."""
+    if user is None:
+        return
+    try:
+        account = await UserRepository(request.app.state.db_client).get_by_id(user.sub)
+    except Exception as exc:  # provenance must never block saving a record
+        await logger.awarning("record_provenance_unavailable", error_type=type(exc).__name__)
+        return
+    doc["created_by_user_id"] = user.sub
+    doc["created_by_role"] = user.role.value
+    doc["created_by_name"] = account.get("full_name")
+    doc["issued_content_hash"] = content_hash(doc)
+
+
 @router.post(
     "/api/v1/records",
     response_model=MedicalRecordResponse,
@@ -66,6 +87,7 @@ async def create_record(
     request: Request,
     record_repo: MedicalRecordRepository = Depends(get_medical_record_repository),
     patient_repo: PatientRepository = Depends(get_patient_repository),
+    user: TokenPayload | None = Depends(get_optional_user),
 ) -> MedicalRecordResponse:
     """Create a new medical record, validating patient existence first."""
     # Verify patient exists
@@ -84,6 +106,7 @@ async def create_record(
             doc["risk_level"].value if hasattr(doc["risk_level"], "value") else doc["risk_level"]
         )
 
+    await _stamp_provenance(request, user, doc)
     created = await record_repo.create(doc)
     await _enqueue_record_rag_index(request, record.patient_id, str(created["_id"]))
     return MedicalRecordResponse.from_mongo(created)

@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
-import { recordsApi, analysisApi, patientsApi } from "../../services/apiService";
+import { recordsApi, analysisApi, patientsApi, exportsApi } from "../../services/apiService";
+import PdfExportModal from "../Common/PdfExportModal";
 import Modal from "../Common/Modal";
 import MarkdownText from "../Common/MarkdownText";
 
@@ -56,6 +57,7 @@ export default function RecordsArea() {
   const [loading, setLoading] = useState(false);
   const [summaryModal, setSummaryModal] = useState(null);
   const [detailModal, setDetailModal] = useState(null);
+  const [pdfRequest, setPdfRequest] = useState(null);
   const [selectedDoctorPatientId, setSelectedDoctorPatientId] = useState(
     () => searchParams.get("patientId") || ""
   );
@@ -297,6 +299,28 @@ export default function RecordsArea() {
     notify(`Exported ${fileName}`, "success");
   };
 
+  // Records stored on the server export as PDF; local demo entries keep the file download.
+  const exportRecord = (record) => {
+    if (!backendOnline || !record.dbId) return handleExport(record);
+    const data = record.fullData?.attachment_data || record.attachmentData;
+    setPdfRequest({
+      path: exportsApi.record(record.dbId),
+      title: record.type,
+      original: data ? { data, name: record.attachmentName || record.type } : null,
+    });
+  };
+
+  const patientSummaryButton = backendOnline && patientId && (
+    <button
+      type="button"
+      className="btn btn-soft"
+      onClick={() => setPdfRequest({ path: exportsApi.patientSummary(patientId), title: "Patient Summary" })}
+    >
+      <FileText size={15} />
+      Patient Summary PDF
+    </button>
+  );
+
   const generateHistorySummary = async () => {
     if (!backendOnline || !patientId) {
       notify("Connect to the backend and link a patient profile to generate a clinical summary.", "info");
@@ -324,7 +348,7 @@ export default function RecordsArea() {
           finalTask.result.patterns?.length ||
           finalTask.result.key_events?.length)
       ) {
-        setSummaryModal({ status: "completed", data: finalTask.result });
+        setSummaryModal({ status: "completed", data: finalTask.result, taskId: task_id });
       } else {
         setSummaryModal({ status: "error", data: "Summary generation did not return content." });
       }
@@ -464,7 +488,19 @@ export default function RecordsArea() {
             )}
           </div>
         )}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+          {summaryModal?.status === "completed" && summaryModal.taskId && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() =>
+                setPdfRequest({ path: exportsApi.analysis(summaryModal.taskId), title: "Medical History Report" })
+              }
+            >
+              <Download size={14} />
+              Export PDF
+            </button>
+          )}
           <button type="button" onClick={() => setSummaryModal(null)} className="btn btn-secondary">
             Close
           </button>
@@ -516,8 +552,14 @@ export default function RecordsArea() {
                 onClick={() => handleExport(detailModal)}
               >
                 <Download size={14} />
-                Export JSON
+                {detailModal.attachmentData || detailModal.fullData?.attachment_data ? "Original file" : "Export JSON"}
               </button>
+              {backendOnline && detailModal.dbId && (
+                <button type="button" className="btn btn-soft" onClick={() => exportRecord(detailModal)}>
+                  <FileText size={14} />
+                  Export PDF
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-primary"
@@ -671,6 +713,7 @@ export default function RecordsArea() {
               )}
             </select>
 
+            {patientSummaryButton}
             {backendOnline && patientId && (
               <button type="button" className="btn btn-soft" onClick={generateHistorySummary}>
                 <Sparkles size={15} />
@@ -715,6 +758,7 @@ export default function RecordsArea() {
 
         {userRole === "patient" && (
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {patientSummaryButton}
             {backendOnline && (
               <button type="button" className="btn btn-soft" onClick={generateHistorySummary}>
                 <Sparkles size={15} />
@@ -808,7 +852,7 @@ export default function RecordsArea() {
                 <button
                   type="button"
                   className="btn btn-soft"
-                  onClick={() => handleExport(r)}
+                  onClick={() => exportRecord(r)}
                   style={{ padding: "6px 10px", fontSize: 12 }}
                 >
                   <Download size={13} />
@@ -819,6 +863,7 @@ export default function RecordsArea() {
           ))
         )}
       </div>
+      <PdfExportModal request={pdfRequest} onClose={() => setPdfRequest(null)} />
     </div>
   );
 }

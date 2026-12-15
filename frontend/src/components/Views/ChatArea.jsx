@@ -4,6 +4,9 @@ import { AppContext } from "../../context/AppContextDef";
 import { AGENT_KEYS, AGENT_COLORS, COLORS } from "../../constants/theme";
 import AgentIcon from "../Common/AgentIcon";
 import MarkdownText from "../Common/MarkdownText";
+import WorkflowCanvas from "../Agents/WorkflowCanvas";
+import PdfExportModal from "../Common/PdfExportModal";
+import { exportsApi } from "../../services/apiService";
 
 export default function ChatArea() {
   const {
@@ -19,10 +22,12 @@ export default function ChatArea() {
     chatTaskStatusByAgent,
     clearChatSession,
     sendCareAssistantMessage,
+    lastRunByAgent,
   } = useContext(AppContext);
 
   const [freshSessionAgents, setFreshSessionAgents] = useState({});
   const [input, setInput] = useState("");
+  const [pdfRequest, setPdfRequest] = useState(null);
 
   const chatEndRef = useRef(null);
   const textareaRef = useRef(null);
@@ -107,7 +112,8 @@ export default function ChatArea() {
   const activeColor = AGENT_COLORS[activeAgent];
 
   return (
-    <div style={{ maxWidth: 820, margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
+    <div className="workspace">
+    <div className="workspace-chat">
       {/* Specialist selector */}
       <div className="chat-agents-row" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         {AGENT_KEYS.map((key) => {
@@ -158,7 +164,7 @@ export default function ChatArea() {
 
       {/* Chat Panel */}
       <div
-        className="card"
+        className="card chat-panel"
         style={{
           overflow: "hidden",
           display: "flex",
@@ -443,6 +449,17 @@ export default function ChatArea() {
           </span>
         </div>
       </div>
+    </div>
+    <WorkflowCanvas
+      key={activeAgent}
+      run={lastRunByAgent[activeAgent]}
+      agentName={T.agents[activeAgent].name}
+      available={backendOnline && ollamaAvailable}
+      busy={typing}
+      onRetry={() => sendCareAssistantMessage(lastRunByAgent[activeAgent].question, activeAgent)}
+      onExport={(taskId) => setPdfRequest({ path: exportsApi.analysis(taskId), title: "AI Medical Analysis" })}
+    />
+    <PdfExportModal request={pdfRequest} onClose={() => setPdfRequest(null)} />
     </div>
   );
 }

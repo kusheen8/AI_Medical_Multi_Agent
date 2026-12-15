@@ -261,6 +261,61 @@ export const chatsApi = {
 
 // ── Analysis API ─────────────────────────────────────────────────────────
 
+// ── PDF exports ──────────────────────────────────────────────────────────
+
+async function refreshSession() {
+  const refresh = tokenStore.getRefresh();
+  if (!refresh) return false;
+  const res = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${refresh}` },
+  });
+  if (!res.ok) return false;
+  const tokens = await res.json();
+  tokenStore.setTokens(tokens.access_token, tokens.refresh_token);
+  return true;
+}
+
+/** Renew the access token if it is about to expire, so the server can tell who is acting. */
+export async function ensureFreshSession() {
+  try {
+    const payload = tokenStore.getAccess().split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    if (JSON.parse(atob(payload)).exp * 1000 - Date.now() > 60_000) return;
+  } catch {
+    // No readable token: try the refresh token below.
+  }
+  await refreshSession().catch(() => false);
+}
+
+export const exportsApi = {
+  record: (recordId) => `/api/v1/exports/records/${recordId}`,
+  patientSummary: (patientId) => `/api/v1/exports/patients/${patientId}`,
+  analysis: (taskId) => `/api/v1/exports/analysis/${taskId}`,
+
+  /** Returns { blob, filename } or throws with a message fit to show. */
+  async fetchPdf(path) {
+    await ensureFreshSession();
+    let res;
+    try {
+      const token = tokenStore.getAccess();
+      res = await fetch(`${BASE_URL}${path}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    } catch {
+      throw new Error("The server could not be reached.");
+    }
+    if (res.status === 401) throw new Error("Your session has expired. Sign out and sign in again.");
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new Error(typeof data?.detail === "string" ? data.detail : `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    if (blob.type !== "application/pdf") throw new Error("The server did not return a PDF.");
+    const filename = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1];
+    return { blob, filename: filename || "Document.pdf" };
+  },
+};
+
 export const analysisApi = {
   /**
    * Submit a symptom analysis task.

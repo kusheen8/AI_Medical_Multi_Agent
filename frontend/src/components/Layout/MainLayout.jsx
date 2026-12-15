@@ -1,9 +1,10 @@
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useRef } from "react";
 import { Link, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowLeft, Mic } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import PageArt from "../Graphics/PageArt";
 import SOSModal from "./SOSModal";
 import Dashboard from "../Views/Dashboard";
 import VoiceAssistantView from "../Views/VoiceAssistantView";
@@ -80,6 +81,21 @@ export default function MainLayout() {
     useContext(AppContext);
   const location = useLocation();
   const navigate = useNavigate();
+  const pageRef = useRef(null);
+
+  // Each page starts at the top, then plays its entrance animation
+  // without remounting the view.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    pageRef.current?.animate?.(
+      [
+        { opacity: 0, transform: "translateY(10px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    );
+  }, [location.pathname]);
 
   let DashboardComponent = elderlyMode ? VoiceAssistantView : Dashboard;
   if (userRole === "doctor") DashboardComponent = DoctorDashboard;
@@ -91,7 +107,7 @@ export default function MainLayout() {
       style={{
         width: "100%",
         maxWidth: "100vw",
-        overflowX: "hidden",
+        overflowX: "clip",
         background: "var(--bg-canvas)",
         minHeight: "100vh",
         display: "flex",
@@ -114,7 +130,7 @@ export default function MainLayout() {
         style={{
           flex: 1,
           width: "100%",
-          overflow: "auto",
+          overflowX: "clip",
           minHeight: "100vh",
           display: "flex",
           flexDirection: "column",
@@ -122,7 +138,7 @@ export default function MainLayout() {
       >
         <Header />
 
-        <div className="page-body">
+        <div className="page-body" ref={pageRef}>
           {elderlyMode && location.pathname !== "/" && (
             <div style={{ marginBottom: 16 }}>
               <button
@@ -135,6 +151,10 @@ export default function MainLayout() {
                 Back to Voice Assistant
               </button>
             </div>
+          )}
+
+          {!(location.pathname === "/doctors" && userRole === "admin") && (
+            <PageArt path={location.pathname} />
           )}
 
           <Routes location={location}>

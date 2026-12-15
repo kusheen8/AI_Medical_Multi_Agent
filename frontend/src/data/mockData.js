@@ -35,9 +35,9 @@ export const AGENT_RESPONSES = {
 
 export const DOCTORS = [
   { name: "Dr. Ayesha Kapoor", spec: "Cardiologist", rating: 4.9, avail: "Available", img: "AK", color: COLORS.PM },
-  { name: "Dr. Rahul Mehta", spec: "Neurologist", rating: 4.8, avail: "Tomorrow 10AM", img: "RM", color: "#178CD6" },
-  { name: "Dr. Priya Nair", spec: "Dermatologist", rating: 4.7, avail: "Today 5PM", img: "PN", color: "#D4537E" },
-  { name: "Dr. Sameer Joshi", spec: "General Physician", rating: 4.9, avail: "Available", img: "SJ", color: "#639922" },
+  { name: "Dr. Rahul Mehta", spec: "Neurologist", rating: 4.8, avail: "Tomorrow 10AM", img: "RM", color: "#087F83" },
+  { name: "Dr. Priya Nair", spec: "Dermatologist", rating: 4.7, avail: "Today 5PM", img: "PN", color: "#087F83" },
+  { name: "Dr. Sameer Joshi", spec: "General Physician", rating: 4.9, avail: "Available", img: "SJ", color: "#20B8AE" },
 ];
 
 export const VITALS = [

@@ -1,0 +1,232 @@
+/*
+ * Design layer: Deep Teal + Soft White.
+ * Loaded after index.css. Tokens live in index.css :root.
+ */
+
+h1, h2, h3, h4,
+.home-brand {
+  font-family: var(--font-display);
+}
+
+/* ── Controls ─────────────────────────────────────────────── */
+.btn {
+  border-radius: 999px;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-fast) var(--ease);
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+.btn-primary { box-shadow: 0 10px 22px -12px rgba(6, 78, 79, 0.75); }
+.modal-close-btn { border-radius: 12px; }
+
+.field-input { border-radius: 12px; padding: 10px 13px; }
+.field-input:hover:not(:focus) { border-color: #A9CCC5; }
+
+.chip-btn:hover { background: var(--mint-pale); transform: translateY(-1px); }
+.chip-btn.selected { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+.interactive-card,
+.card { transition: border-color var(--dur-fast) ease, box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.interactive-card:hover { transform: translateY(-2px); }
+
+.modal-box { animation: riseIn 0.3s var(--ease); }
+.langmenu { animation: riseIn 0.2s var(--ease); }
+
+/* ── Application shell ────────────────────────────────────── */
+.page-body { padding: 28px 32px 56px; }
+
+.sidebar { background: #fff !important; }
+.sidebar .nav-item { border-radius: 14px; padding: 11px 14px; }
+.sidebar .nav-item:hover { background: var(--mint-pale); }
+.sidebar .nav-item.active {
+  background: var(--teal-900);
+  color: #fff;
+  box-shadow: 0 12px 24px -14px rgba(6, 78, 79, 0.85);
+}
+.agent-nav-item { border-radius: 12px; }
+
+.app-header {
+  background: rgba(248, 251, 250, 0.82) !important;
+  backdrop-filter: blur(14px);
+}
+
+/* ── Page hero ────────────────────────────────────────────── */
+.clinical-header-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--brand-border);
+  border-radius: 24px;
+  padding: 30px 32px;
+  background: linear-gradient(115deg, #fff 30%, var(--mint-pale) 68%, var(--mint) 100%);
+}
+.clinical-header-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: min(520px, 62%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 160' fill='none'%3E%3Cg stroke='%23087F83' stroke-opacity='.22'%3E%3Cpath d='M40 120C130 120 130 40 220 40s90 80 180 80 70-60 130-60'/%3E%3Cpath d='M40 138C150 138 150 62 240 62s90 74 170 74 70-44 120-44' stroke-opacity='.6'/%3E%3Ccircle cx='430' cy='62' r='54'/%3E%3Ccircle cx='430' cy='62' r='86' stroke-opacity='.5'/%3E%3C/g%3E%3Cg fill='%23087F83' fill-opacity='.45'%3E%3Ccircle cx='220' cy='40' r='4'/%3E%3Ccircle cx='310' cy='79' r='3'/%3E%3Ccircle cx='400' cy='120' r='4'/%3E%3Ccircle cx='476' cy='35' r='3'/%3E%3Ccircle cx='130' cy='80' r='2.5'/%3E%3C/g%3E%3C/svg%3E") right center / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 55%);
+  pointer-events: none;
+}
+[dir="rtl"] .clinical-header-card { background: linear-gradient(245deg, #fff 30%, var(--mint-pale) 68%, var(--mint) 100%); }
+[dir="rtl"] .clinical-header-card::after { inset: 0 auto 0 0; transform: scaleX(-1); }
+.clinical-header-card h2 { font-size: clamp(22px, 2.6vw, 30px) !important; }
+
+/* ── Care assistant workspace ─────────────────────────────── */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.workspace-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.flow {
+  padding: 18px;
+  position: sticky;
+  top: 86px;
+  max-height: calc(100vh - 106px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, var(--mint-pale), #fff 40%);
+}
+.flow-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.flow-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.flow-note { font-size: 11.5px; line-height: 1.5; color: var(--text-muted); }
+.flow-status {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+.flow-status.running { background: var(--teal-900); border-color: var(--teal-900); color: #fff; }
+.flow-status.completed { background: var(--success-bg); border-color: var(--success-border); color: var(--success); }
+.flow-status.failed { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+.flow-status.fallback { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning); }
+
+.flow-list { list-style: none; margin: 14px 0; }
+.flow-item { position: relative; padding-bottom: 16px; }
+.flow-item:last-child { padding-bottom: 0; }
+.flow-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 18px;
+  top: 38px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--border-strong);
+}
+.flow-item.done:not(:last-child)::before { background: var(--teal-400); }
+.flow-item.running:not(:last-child)::before {
+  background: repeating-linear-gradient(180deg, var(--teal-400) 0 6px, transparent 6px 12px);
+  background-size: 2px 12px;
+  animation: flowDown 0.6s linear infinite;
+}
+.flow-node {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: start;
+  font-family: var(--font-sans);
+}
+.flow-dot {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  color: var(--teal-600);
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.flow-item.done .flow-dot { background: var(--teal-900); border-color: var(--teal-900); color: #fff; }
+.flow-item.running .flow-dot { border-color: var(--teal-400); animation: nodePulse 1.6s ease-out infinite; }
+.flow-item.failed .flow-dot { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+.flow-name { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.flow-where { display: block; font-size: 11.5px; color: var(--text-muted); }
+.flow-detail {
+  margin: 8px 0 0;
+  margin-inline-start: 50px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  background: #fff;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  animation: riseIn 0.25s var(--ease);
+}
+.flow-result { border-top: 1px solid var(--border-default); padding-top: 12px; font-size: 12px; color: var(--text-secondary); }
+.flow-result dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-bottom: 8px; }
+.flow-result dt { color: var(--text-muted); }
+.flow-result dd { font-weight: 600; overflow-wrap: anywhere; }
+.flow-result ul { padding-inline-start: 16px; line-height: 1.5; }
+.flow-error {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.flow-toggle { display: none; }
+
+@media (max-width: 1180px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); max-width: 820px; }
+  .flow { position: static; max-height: none; grid-row: 1; padding: 12px 16px; }
+  .flow-toggle { display: inline-flex; }
+  .flow:not(.open) .flow-body { display: none; }
+  .chat-panel { height: calc(100dvh - 310px) !important; }
+}
+
+/* ── Sign-in panel ────────────────────────────────────────── */
+.landing-tablist, .landing-tab-btn { border-radius: 999px; }
+.login-role-card { border-radius: 18px; }
+
+/* ── Motion ───────────────────────────────────────────────── */
+@keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes signal { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes flowDown { to { background-position: 0 12px; } }
+@keyframes nodePulse {
+  0% { box-shadow: 0 0 0 0 rgba(32, 184, 174, 0.45); }
+  100% { box-shadow: 0 0 0 10px rgba(32, 184, 174, 0); }
+}
+
+@media (max-width: 768px) {
+  .page-body { padding: 16px 12px 56px; }
+  .clinical-header-card { padding: 22px 18px; }
+  .clinical-header-card::after { opacity: 0.45; }
+  .btn:hover:not(:disabled) { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+button, input, select, textarea { font-family: inherit; }
+
+/* ── PDF export preview ───────────────────────────────────── */
+.pdf-frame { width: 100%; height: min(62vh, 760px); border: 1px solid var(--border-default); border-radius: 12px; background: var(--mint-pale); }
+.pdf-message { padding: 32px 20px; text-align: center; border-radius: 12px; background: var(--mint-pale); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pdf-message.error { background: var(--danger-bg); color: var(--danger); }
+.pdf-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 16px; }

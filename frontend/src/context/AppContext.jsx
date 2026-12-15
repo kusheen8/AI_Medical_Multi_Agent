@@ -328,6 +328,8 @@ export function AppProvider({ children }) {
   const [chatTypingByAgent, setChatTypingByAgent] = useState({});
   const [chatTaskStatusByAgent, setChatTaskStatusByAgent] = useState({});
   const clearedAgentsGenRef = useRef({});
+  // Latest pipeline run per specialist, for the workflow view. Memory only.
+  const [lastRunByAgent, setLastRunByAgent] = useState({});
 
   useEffect(() => {
     setChatStore((prev) => {
@@ -508,6 +510,7 @@ export function AppProvider({ children }) {
   const clearChatSession = useCallback(
     async (agentKey) => {
       const targetScope = chatScopeKeyRef.current;
+      setLastRunByAgent((prev) => ({ ...prev, [agentKey]: undefined }));
       clearedAgentsGenRef.current[agentKey] =
         (clearedAgentsGenRef.current[agentKey] || 0) + 1;
 
@@ -539,10 +542,18 @@ export function AppProvider({ children }) {
 
       const patientDbId = userData?.patientDbId || userData?.backendId;
 
+      const startedAt = Date.now();
+      const trackRun = (patch) =>
+        setLastRunByAgent((prev) => ({ ...prev, [agentKey]: { ...prev[agentKey], ...patch } }));
+      const elapsed = () => Math.round((Date.now() - startedAt) / 1000);
+      setLastRunByAgent((prev) => ({ ...prev, [agentKey]: { question: trimmed } }));
+      let localFailed = false;
+
       try {
         if (backendOnline && patientDbId && ollamaAvailable) {
           try {
             setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "queued" }));
+            trackRun({ status: "queued" });
             const specialistName = T.agents[agentKey]?.name || agentKey;
             const isVitalsQuery =
               /(?:\b(?:vitals?|blood\s*pressure|bp|heart\s*rate|pulse|spo2|oxygen|temperature|temp)\b|वाइटल्स|वॉइटल्स|ವೈಟಲ್ಸ್)/i.test(
@@ -555,10 +566,15 @@ export function AppProvider({ children }) {
                 })
               : await analysisApi.submitSymptoms(patientDbId, trimmed, 1, specialistName);
             setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: "processing" }));
+            trackRun({ status: "processing", taskId: task_id });
 
             const finalTask = await analysisApi.pollUntilDone(task_id, {
-              onProgress: (task) =>
-                setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: task.status })),
+              onProgress: (task) => {
+                setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: task.status }));
+                if (task.status === "queued" || task.status === "processing") {
+                  trackRun({ status: task.status });
+                }
+              },
               intervalMs: 1500,
               ollamaTimeoutMs: 60000,
               maxMs: 180000,
@@ -568,6 +584,7 @@ export function AppProvider({ children }) {
 
             if (finalTask.status === "completed" && finalTask.result) {
               const result = finalTask.result;
+              trackRun({ status: "completed", result, seconds: elapsed() });
               const urgencyLabels = {
                 low: "Routine (Low)",
                 medium: "Moderate — consider following up with your doctor",
@@ -611,7 +628,11 @@ export function AppProvider({ children }) {
               });
               return;
             }
+            localFailed = true;
+            trackRun({ status: "failed", error: finalTask.error || "The analysis task did not complete.", seconds: elapsed() });
           } catch (err) {
+            localFailed = true;
+            trackRun({ status: "failed", error: err.message, seconds: elapsed() });
             console.warn("[Chat] Backend analysis failed, using fallback:", err.message);
             setChatTaskStatusByAgent((prev) => ({ ...prev, [agentKey]: null }));
           }
@@ -625,7 +646,9 @@ export function AppProvider({ children }) {
             source: "Cloud Assistant",
             text: aiResponse,
           });
+          if (!localFailed) trackRun({ status: "cloud", seconds: elapsed() });
         } catch {
+          if (!localFailed) trackRun({ status: "offline", seconds: elapsed() });
           appendChatMessage(agentKey, {
             role: "ai",
             source: "Offline Guidance",
@@ -772,7 +795,8 @@ export function AppProvider({ children }) {
         if (!active) return null;
         setBackendOnline(true);
         syncDoctors();
-        return healthApi.dependencies().catch(() => null);
+        // The endpoint answers 503 when any one dependency is down; the body still lists each.
+        return healthApi.dependencies().catch((err) => err.data ?? null);
       })
       .then((deps) => {
         if (!active) return;
@@ -1013,6 +1037,7 @@ export function AppProvider({ children }) {
     setActiveAgent("symptom");
     setChatTypingByAgent({});
     setChatTaskStatusByAgent({});
+    setLastRunByAgent({});
     setAgentStatus({
       symptom: "online",
       cardio: "online",
@@ -1076,6 +1101,7 @@ export function AppProvider({ children }) {
     chatsLoading,
     chatTypingByAgent,
     chatTaskStatusByAgent,
+    lastRunByAgent,
     appendChatMessage,
     clearChatSession,
     sendCareAssistantMessage,

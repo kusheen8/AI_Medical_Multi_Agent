@@ -13,6 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import IntelligenceCore from "../Graphics/IntelligenceCore";
 import { AppContext } from "../../context/AppContextDef";
 import { LANGS } from "../../constants/i18n";
 import { COLORS } from "../../constants/theme";
@@ -438,7 +439,8 @@ export default function VoiceAssistantView() {
         </p>
 
         {/* Primary Speak / Stop Button */}
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", marginBottom: 16 }}>
+        <div className="voice-orb">
+          <IntelligenceCore density={150} energy={listening ? 3.5 : processing ? 2.2 : 0.8} />
           <button
             type="button"
             onClick={toggleListening}

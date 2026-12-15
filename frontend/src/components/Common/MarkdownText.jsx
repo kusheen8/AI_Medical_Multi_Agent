@@ -13,7 +13,7 @@ function renderInline(text, keyPrefix) {
           key={key}
           className="mono"
           style={{
-            background: "rgba(17, 31, 25, 0.07)",
+            background: "rgba(21, 61, 59, 0.07)",
             padding: "1px 5px",
             borderRadius: 4,
             fontSize: "0.9em",

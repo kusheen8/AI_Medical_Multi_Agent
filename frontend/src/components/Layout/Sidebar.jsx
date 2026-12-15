@@ -326,7 +326,7 @@ export default function Sidebar() {
               width: 7,
               height: 7,
               borderRadius: "50%",
-              background: backendOnline ? "#10B981" : "#D97706",
+              background: backendOnline ? "#20B8AE" : "#D97706",
               flexShrink: 0,
             }}
           />

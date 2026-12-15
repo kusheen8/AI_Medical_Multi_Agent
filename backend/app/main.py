@@ -41,6 +41,7 @@ from app.api.v1.routes_audit import router as audit_router
 from app.api.v1.routes_auth import router as auth_router
 from app.api.v1.routes_chats import router as chats_router
 from app.api.v1.routes_doctors import router as doctors_router
+from app.api.v1.routes_exports import router as exports_router
 from app.api.v1.routes_health import router as health_router
 from app.api.v1.routes_metrics import router as metrics_router
 from app.api.v1.routes_patients import router as patients_router
@@ -487,6 +488,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=cors_origins,
         allow_credentials=True,
+        expose_headers=["Content-Disposition"],
         allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=[
             "Authorization",
@@ -529,6 +531,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router)
     # Phase 5 routers
     app.include_router(auth_router)
+    app.include_router(exports_router)
 
     # ── Phase 5: Distributed Tracing ──
     setup_tracing(app)

@@ -216,7 +216,7 @@ export default function Header() {
                         fontWeight: 600,
                         padding: "2px 6px",
                         borderRadius: 4,
-                        background: active ? "var(--brand)" : "#E9EFEC",
+                        background: active ? "var(--brand)" : "#EFF8F6",
                         color: active ? "#FFFFFF" : "var(--text-secondary)",
                       }}
                     >

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, FilePlus2, FileText, Search, Video } from "lucide-react";
 import { AppContext } from "../../context/AppContextDef";
 import { COLORS } from "../../constants/theme";
-import { patientsApi, recordsApi } from "../../services/apiService";
+import { patientsApi, recordsApi, ensureFreshSession } from "../../services/apiService";
 import Modal from "../Common/Modal";
 
 const RISK_BADGES = {
@@ -151,6 +151,7 @@ export default function DoctorDashboard() {
 
     if (backendOnline && prescribeModal.dbId) {
       try {
+        await ensureFreshSession();
         await recordsApi.create({
           patient_id: prescribeModal.dbId,
           symptoms: `Prescription order: ${rxSummary}`,

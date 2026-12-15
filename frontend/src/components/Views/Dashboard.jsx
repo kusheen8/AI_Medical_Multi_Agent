@@ -22,13 +22,14 @@ import {
   YAxis,
 } from "recharts";
 import { AppContext } from "../../context/AppContextDef";
-import { SYMPTOMS, COLORS } from "../../constants/theme";
+import { SYMPTOMS, COLORS, AGENT_KEYS } from "../../constants/theme";
+import AgentConstellation from "../Graphics/AgentConstellation";
 import { vitalsApi } from "../../services/apiService";
 import Modal from "../Common/Modal";
 
 function getVitalStatus(type, value, secondaryValue) {
   if (value === null || value === undefined || value === "--") {
-    return { label: "No reading", bg: "#F1F5F3", color: "var(--text-muted)" };
+    return { label: "No reading", bg: "#EFF8F6", color: "var(--text-muted)" };
   }
   const n = Number(value);
   if (Number.isNaN(n)) return { label: "Recorded", bg: COLORS.PL, color: COLORS.P };
@@ -125,6 +126,15 @@ function parseAppointmentBadgeDate(dateStr) {
   return [monthPart, dayPart || "—"];
 }
 
+const RUN_LABELS = {
+  queued: "Queued",
+  processing: "Running",
+  completed: "Completed",
+  failed: "Failed",
+  cloud: "Cloud fallback",
+  offline: "Offline text",
+};
+
 export default function Dashboard() {
   const {
     T,
@@ -135,8 +145,12 @@ export default function Dashboard() {
     backendOnline,
     appointments,
     notify,
+    messagesByAgent,
+    lastRunByAgent,
+    agentStatus,
   } = useContext(AppContext);
   const navigate = useNavigate();
+  const [focusAgent, setFocusAgent] = useState("symptom");
 
   const [liveVitals, setLiveVitals] = useState(null);
   const [vitalsHistory, setVitalsHistory] = useState([]);
@@ -395,6 +409,43 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Specialists */}
+      <section className="care-stage" aria-labelledby="care-team-heading">
+        <AgentConstellation
+          label={T.agentsTitle}
+          agents={T.agents}
+          selected={focusAgent}
+          onSelect={setFocusAgent}
+          active={AGENT_KEYS.filter((key) => agentStatus[key] === "processing")}
+        />
+        <div className="care-stage-detail">
+          <h3 id="care-team-heading" style={{ fontSize: 12, color: COLORS.PM, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+            {T.agentsTitle}
+          </h3>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, marginTop: 8 }}>
+            {T.agents[focusAgent].name}
+          </div>
+          <dl>
+            <dt>Focus</dt>
+            <dd>{T.agents[focusAgent].role}</dd>
+            <dt>Messages</dt>
+            <dd className="tabular-nums">{messagesByAgent[focusAgent]?.length || 0}</dd>
+            <dt>Last run</dt>
+            <dd>{RUN_LABELS[lastRunByAgent[focusAgent]?.status] || "None this session"}</dd>
+          </dl>
+          <button
+            type="button"
+            className="btn btn-primary care-open"
+            onClick={() => {
+              setActiveAgent(focusAgent);
+              navigate("/chat");
+            }}
+          >
+            Open workspace <ArrowRight size={14} />
+          </button>
+        </div>
+      </section>
+
       {/* Vitals Section */}
       <section aria-labelledby="vitals-heading">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -499,24 +550,24 @@ export default function Dashboard() {
               initialDimension={{ width: 520, height: 240 }}
             >
               <LineChart data={chartData} margin={{ top: 8, right: 12, left: -14, bottom: 16 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E4ECE8" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2ECE9" />
                 <XAxis
                   dataKey="axisLabel"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 10.5, fill: "#526B60" }}
+                  tick={{ fontSize: 10.5, fill: "#5C726E" }}
                   tickMargin={8}
                   height={34}
                   minTickGap={24}
                   interval="preserveStartEnd"
                 />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#526B60" }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#5C726E" }} />
                 <Tooltip
                   labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
                   contentStyle={{
                     borderRadius: 8,
-                    border: "1px solid #DCE5E1",
-                    boxShadow: "0 4px 12px rgba(17,31,25,0.08)",
+                    border: "1px solid #E2ECE9",
+                    boxShadow: "0 4px 12px rgba(21,61,59,0.08)",
                     fontSize: 12,
                   }}
                 />
@@ -528,26 +579,26 @@ export default function Dashboard() {
                   type="monotone"
                   dataKey="hr"
                   name="Heart Rate (bpm)"
-                  stroke={COLORS.P}
+                  stroke={COLORS.PM}
                   strokeWidth={2.5}
-                  dot={{ r: 3.5, fill: COLORS.P, strokeWidth: 0 }}
+                  dot={{ r: 3.5, fill: COLORS.PM, strokeWidth: 0 }}
                 />
                 <Line
                   type="monotone"
                   dataKey="sys"
                   name="BP Systolic (mmHg)"
-                  stroke="#C82333"
+                  stroke="#064E4F"
                   strokeWidth={2.5}
-                  dot={{ r: 3.5, fill: "#C82333", strokeWidth: 0 }}
+                  dot={{ r: 3.5, fill: "#064E4F", strokeWidth: 0 }}
                 />
                 <Line
                   type="monotone"
                   dataKey="dia"
                   name="BP Diastolic (mmHg)"
-                  stroke="#0369A1"
+                  stroke="#20B8AE"
                   strokeWidth={2}
                   strokeDasharray="4 4"
-                  dot={{ r: 3, fill: "#0369A1", strokeWidth: 0 }}
+                  dot={{ r: 3, fill: "#20B8AE", strokeWidth: 0 }}
                 />
               </LineChart>
             </ResponsiveContainer>

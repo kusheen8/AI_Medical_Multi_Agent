@@ -26,6 +26,7 @@ logger = structlog.get_logger(__name__)
 _AUDIT_PATTERNS = [
     re.compile(r"^/api/v1/patients"),
     re.compile(r"^/api/v1/records"),
+    re.compile(r"^/api/v1/exports"),
 ]
 
 # Map HTTP methods to audit actions
@@ -38,7 +39,7 @@ _METHOD_TO_ACTION = {
 }
 
 # Pattern to extract resource ID from paths like /api/v1/patients/{id}
-_RESOURCE_ID_PATTERN = re.compile(r"^/api/v1/(patients|records)/([a-f0-9]{24})(?:/.*)?$")
+_RESOURCE_ID_PATTERN = re.compile(r"^/api/v1/(?:exports/)?(patients|records|analysis)/([a-f0-9]{24})(?:/.*)?$")
 
 
 class AuditMiddleware(BaseHTTPMiddleware):

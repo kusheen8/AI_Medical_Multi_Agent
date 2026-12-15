@@ -19,6 +19,9 @@ function getFocusableElements(container) {
   });
 }
 
+// Open dialogs, newest last: only the top one reacts to Escape and Tab.
+const openDialogs = [];
+
 export default function Modal({
   open,
   isOpen,
@@ -53,7 +56,9 @@ export default function Modal({
       target.focus();
     }
 
+    openDialogs.push(dialogEl);
     const onKeyDown = (e) => {
+      if (openDialogs[openDialogs.length - 1] !== dialogEl) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         onCloseRef.current?.();
@@ -88,6 +93,7 @@ export default function Modal({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      openDialogs.splice(openDialogs.indexOf(dialogEl), 1);
       const prev = previousFocusRef.current;
       previousFocusRef.current = null;
       if (prev && prev.isConnected && typeof prev.focus === "function") {
@@ -106,7 +112,7 @@ export default function Modal({
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(17, 31, 25, 0.55)",
+        background: "rgba(21, 61, 59, 0.55)",
         backdropFilter: "blur(3px)",
         zIndex: 1000,
         display: "flex",

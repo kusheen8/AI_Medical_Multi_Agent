@@ -394,6 +394,7 @@ class AnalysisWorker:
                         {
                             "entities": result.entities,
                             "analysis_result": result.analysis_text,
+                            "analysis_source": "ai",
                             "risk_level": result.risk_level,
                         },
                     )

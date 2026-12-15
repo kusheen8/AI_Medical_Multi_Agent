@@ -22,7 +22,7 @@ const SEVERITY_STYLES = {
 };
 
 const STATUS_LABELS = {
-  pending: { label: "Pending", bg: "#F1F5F3", color: "var(--text-secondary)" },
+  pending: { label: "Pending", bg: "#EFF8F6", color: "var(--text-secondary)" },
   sent: { label: "Sent", bg: "var(--info-bg)", color: "var(--info)" },
   delivered: { label: "Delivered", bg: "var(--success-bg)", color: "var(--success)" },
   failed: { label: "Failed", bg: "var(--danger-bg)", color: "var(--danger)" },
